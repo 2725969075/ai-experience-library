@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""check_all.py — run every machine check in one command.
+
+Usage: python scripts/check_all.py
+Exit: 0 = all green; 1 = at least one check failed.
+"""
+import os
+import subprocess
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+CHECKS = [
+    ("skill structure", [sys.executable, "scripts/check_skill.py"]),
+    ("casebook ledger", [sys.executable, "scripts/check_casebook.py"]),
+    ("report sediment", [sys.executable, "scripts/check_report_sediment.py", "--selftest"]),
+    ("exemption matrix", [sys.executable, "scripts/verify_exemption.py"]),
+    ("forbidden patterns", [sys.executable, "scripts/check_forbidden_patterns.py", "--selftest"]),
+]
+
+
+def main():
+    failed = []
+    for name, cmd in CHECKS:
+        print("\n" + "=" * 64)
+        print(f"RUN {name}: {' '.join(cmd[1:])}")
+        print("=" * 64, flush=True)
+        result = subprocess.run(cmd, cwd=ROOT)
+        if result.returncode != 0:
+            failed.append((name, result.returncode))
+    print("\n" + "=" * 64)
+    if failed:
+        print("FAILED:")
+        for name, code in failed:
+            print(f"  - {name} (exit {code})")
+        return 1
+    print("✓ ALL CHECKS GREEN")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

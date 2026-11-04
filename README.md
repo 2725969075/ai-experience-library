@@ -1,0 +1,215 @@
+# ai-dev-gate
+
+**让 AI 不能把“没验过”说成“验过了”。**
+
+一个给 AI 辅助开发用的质量闸门与事故记忆系统。它不教 AI 怎么写字，而是盯住 AI 最容易出问题的地方：**做得看起来很对，实际没验过。**
+
+> AI-assisted development quality gate and incident memory. It makes “not verified” impossible to disguise as “verified”.
+
+---
+
+## 为什么需要它
+
+AI 编程助手最常见的失败，不是“不会做”，而是：
+
+- 测试全绿，但测试本身永远会绿；
+- 单文件编译通过，但应用启动就白屏；
+- 退出码 0，但产物还是旧包；
+- 报告写“已修复”，但没跑过、没复现、没沉淀；
+- 同样的问题换个项目再犯一次，因为上一次只在聊天里总结过。
+
+这些问题靠“更仔细一点”解决不了。它们需要**机器可检验的闸门**和**可检索的事故记忆**。
+
+`ai-dev-gate` 把这两件事做成了一个可安装的 skill。
+
+## 它做什么
+
+- **12 条 S 层红线**：静默跳过、假绿、旧产物、伪迁移、探针撒谎、密钥外泄等。
+- **8 条 A 层判据**：防超纲、判分与提示分离、多副本逐份对照、身份判据等。
+- **4 条 B 层方向**：顾问身份、追根因、高内聚低耦合、极简输出。
+- **用户级案例库**：当前 31 条正式案例 + 4 条草稿，保存在 `~/.ai-casebook/`；按“形状”检索，命中才展开，不整篇注入。
+- **6 个校验脚本**：案例账目、报告三节、豁免矩阵、S2 禁词、skill 结构、一键全检。
+
+## 快速开始
+
+### 1. 安装
+
+项目级（只对当前项目生效）：
+
+```bash
+# 在包含 ai-dev-gate 的目录执行
+mkdir -p .qoder/skills
+cp -r ai-dev-gate .qoder/skills/ai-dev-gate
+```
+
+用户级（所有项目生效）：
+
+```bash
+# macOS / Linux
+mkdir -p ~/.qoder/skills
+cp -r ai-dev-gate ~/.qoder/skills/ai-dev-gate
+```
+
+```bat
+:: Windows
+xcopy /E /I ai-dev-gate "%USERPROFILE%\.qoder\skills\ai-dev-gate"
+```
+
+> 其他 agent 平台：`scripts/` 与 `references/` 不依赖 Qoder，按平台惯例装载即可；机器闸门无需 agent，`python scripts/check_all.py` 可独立运行。
+
+### 2. 加载
+
+重启会话，或运行 `/skills reload`；用 `/skills list` 确认能看到 `ai-dev-gate`。
+
+### 3. 初始化案例库
+
+```bash
+python scripts/init_casebook.py
+```
+
+默认生成 `~/.ai-casebook/` 骨架；已存在时不覆盖，确认重建才加 `--force`（会丢现有账目）。
+已有案例库可跳过这一步。
+
+### 4. 使用
+
+- 直接调用：`/ai-dev-gate`
+- 或让它按 `description` 自动触发：当你说“已修复/验证通过/测试全绿/完成”，或同一问题调试超过两轮时。
+- 新项目冷启动：把 [`references/startup-prompt.md`](references/startup-prompt.md) 里的 23 条整段粘贴到会话开头。
+
+## 30 秒演示
+
+准备一份只写了“已修复”和两节的报告：
+
+```markdown
+# 修复报告
+
+## 登录页白屏
+
+已修复。截图与接口均通过。
+
+- 新坑：无
+- 旧线：C-031
+```
+
+运行：
+
+```bash
+python scripts/check_report_sediment.py report.md
+```
+
+它会报红：
+
+```text
+FAIL report.md
+  - ## 登录页白屏: 缺 资产
+```
+
+补上“资产”再跑，才会通过。脚本只验骨架；内容真伪仍由人审查。
+
+## 目录结构
+
+```text
+ai-dev-gate/
+├── SKILL.md                       # 代理入口：何时用、怎么用、红线摘要
+├── README.md                      # 人读：为什么、怎么装、怎么验证
+├── LICENSE                        # MIT
+├── CONTRIBUTING.md                # 贡献案例/规则/代码的流程
+├── CHANGELOG.md                   # 版本记录
+├── references/
+│   ├── protocol-v3.4.md           # 完整协议（九章）
+│   ├── startup-prompt.md          # 新项目一键启动词（23 条）
+│   └── examples.md                # 四个 worked example
+├── scripts/
+│   ├── init_casebook.py           # 初始化 ~/.ai-casebook 骨架
+│   ├── check_all.py               # 一键跑全部检查
+│   ├── check_casebook.py          # 对账/健康行/断链/孤儿/引用
+│   ├── check_report_sediment.py   # 报告“新坑/旧线/资产”三节
+│   ├── verify_exemption.py        # 轻量任务豁免矩阵
+│   ├── check_forbidden_patterns.py# S2 静默成功模式扫描
+│   └── check_skill.py             # SKILL 结构/密钥/绝对路径
+└── assets/
+    ├── incident_ledger_template.md# 批次沉淀现场清单
+    └── casebook_seed/             # 空骨架种子（索引模板/维护规则/草稿区）
+```
+
+案例数据不在包内：默认存放在 `~/.ai-casebook/`（31 条正式 + 4 条草稿 + 索引 + 维护规则）。
+仓库根另有 `.gitignore` 与 `.gitattributes`（文本统一 LF）。
+
+## 怎么验证
+
+```bash
+python scripts/check_all.py
+```
+
+它会依次跑：
+
+- skill 结构检查（frontmatter、必需文件、包内无案例数据、密钥、绝对路径）；
+- 案例库账目（默认校验 `~/.ai-casebook`：31 条对账、健康行、断链、孤儿、编号冲突、协议引用；首次先运行 `init_casebook.py`）；
+- 报告三节检查自测；
+- 9.7 豁免矩阵；
+- S2 禁词扫描自测。
+
+全部退出码 0 才算绿。脚本只依赖 Python 3.9+ 标准库，Windows/Linux/macOS 可用。
+若 `~/.ai-casebook` 尚未初始化，`check_all.py` 会退出非 0 并给出 init 提示。
+空骨架默认红：对账行占位 31、案例 0，填充案例并同步账目后才转绿。
+
+## 设计原则
+
+1. **证据优先于宣称**：说“通过”之前，先回答“如果它是坏的，这次测量会不会变红？”
+2. **静默跳过是头号敌人**：没测到 ≠ 没发生；找不到 ≠ 没有。
+3. **案例是资产，不是流水账**：一条案例必须能让 AI 多识别出一类变体，否则不入库。
+4. **渐进披露**：`SKILL.md` 只放入口和红线；完整协议、案例详情按需加载，避免上下文膨胀。
+5. **机器能验的才叫 S 层**：能写成脚本的规则，不靠记性和自觉。
+
+## 在场性边界
+
+skill 自动触发是概率事件：未加载本 skill 的会话没有闸门拦截。关键项目在新会话开头粘贴 [`references/startup-prompt.md`](references/startup-prompt.md)（23 条，含三道锁）兜底；`python scripts/check_all.py` 是最终的人工兜底。
+
+## 转正裁决人
+
+草稿随交付报告回传；转正/丢弃由人类用户一句话裁决。自动转正的兜底条件是同一形状命中第 3 次。
+
+## 适用范围
+
+适合：
+
+- AI 辅助的业务代码、脚本、数据任务、内容生成；
+- 需要向用户/审查方证明“真的验过”的交付；
+- 反复踩同类坑、想把事故变成可复用记忆的团队。
+
+不适合：
+
+- 纯架构设计、性能建模、算法选型（本 skill 不覆盖）；
+- 替代测试框架、CI、代码审查；
+- 需要“保证代码正确”的场景——它保证的是验证过程可被追问，不是结果绝对正确。
+
+## 案例来源与隐私
+
+案例来自真实项目复盘，入库前已做脱敏：项目名、账号、岗位号、表名、内部路径均已泛化。案例保留的是**形状、根因、检查动作**，不是客户数据。案例库保存在用户级 `~/.ai-casebook/`，不随 skill 包分发。
+
+新增案例必须遵守 [`CONTRIBUTING.md`](CONTRIBUTING.md)：先查重、先起草 `D-`、跑账目校验；禁止把真实姓名、账号、密钥、客户数据写进案例库。
+
+## 贡献
+
+欢迎提交：
+
+- 新案例（按 `D-` 草稿起步）；
+- 新检查脚本或对现有脚本的反例；
+- 文档澄清、错别字、失效链接；
+- 真实项目中的误报/漏报反馈。
+
+案例库不随仓库提交；案例贡献请按 CONTRIBUTING 的 D- 草稿流程，在 PR/Issue 描述中回传脱敏内容，由维护者裁决转正。
+
+流程见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。提交前请跑 `python scripts/check_all.py`（首次先跑 `init_casebook.py`）。
+
+## 许可
+
+[MIT](LICENSE)。可商用、可修改、可再分发；保留版权与许可声明即可。
+
+## 状态
+
+- Skill 版本：v1.1.0
+- 协议版本：V3.4
+- 案例库：31 条正式 + 4 条草稿（用户级 `~/.ai-casebook/`，不随包分发）
+- 包内案例数据：无
+- 维护方式：案例驱动；红线总数上限 30 条，超过先做蒸馏

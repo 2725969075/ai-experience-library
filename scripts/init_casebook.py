@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""init_casebook.py — 初始化用户级案例库骨架。
+
+用法：
+  python scripts/init_casebook.py [--target <path>] [--force]
+
+默认目标：~/.ai-casebook
+种子来源：assets/casebook_seed/
+
+已存在时不覆盖：退出 1，并提示追加 --force。
+--force：删除并重建骨架；会丢失现有案例账目，仅在确认放弃时使用。
+
+退出码：0 = 骨架已生成；1 = 已存在未重建 / 种子缺失 / 重建失败。
+"""
+import argparse
+import os
+import shutil
+import sys
+from pathlib import Path
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(SCRIPT_DIR)
+SEED_DIR = os.path.join(REPO_ROOT, "assets", "casebook_seed")
+DEFAULT_TARGET = str(Path.home() / ".ai-casebook")
+REQUIRED_SEED = [
+    "00_索引.md",
+    "维护规则_结构条款.md",
+    os.path.join("cases", "_drafts", "README.md"),
+]
+
+
+def fail(msg):
+    print("FAIL " + msg)
+    return 1
+
+
+def check_seed():
+    missing = [rel for rel in REQUIRED_SEED
+               if not os.path.isfile(os.path.join(SEED_DIR, rel))]
+    if missing:
+        return fail(f"种子目录缺失: {SEED_DIR}（缺少 {', '.join(missing)}）")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="初始化用户级案例库骨架（默认 ~/.ai-casebook）")
+    parser.add_argument("--target", default=DEFAULT_TARGET,
+                        help="目标目录（默认 ~/.ai-casebook）")
+    parser.add_argument("--force", action="store_true",
+                        help="删除并重建已存在的目标目录（会丢失现有案例账目）")
+    args = parser.parse_args()
+
+    rc = check_seed()
+    if rc:
+        return rc
+
+    target = os.path.abspath(os.path.expanduser(args.target))
+    protected = {
+        os.path.abspath(os.path.expanduser("~")),
+        os.path.abspath(os.sep),
+        os.path.abspath(REPO_ROOT),
+    }
+    if target in protected:
+        return fail(f"拒绝在受保护目录上初始化/重建: {target}")
+
+    if os.path.exists(target):
+        if not args.force:
+            print(f"CASEBOOK 已存在: {target}")
+            print("未覆盖。确认丢弃现有案例并重建，请加 --force（重建会删除现有账目）。")
+            return 1
+        print(f"WARNING: --force 将删除并重建 {target}；现有案例账目会丢失。")
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+        else:
+            os.remove(target)
+
+    os.makedirs(target, exist_ok=True)
+    shutil.copytree(SEED_DIR, target, dirs_exist_ok=True)
+    os.makedirs(os.path.join(target, "cases"), exist_ok=True)
+    os.makedirs(os.path.join(target, "cases", "_drafts"), exist_ok=True)
+
+    missing = [rel for rel in REQUIRED_SEED
+               if not os.path.isfile(os.path.join(target, rel))]
+    if missing:
+        return fail(f"初始化后仍缺文件: {', '.join(missing)}")
+
+    cases_dir = os.path.join(target, "cases")
+    case_count = len([n for n in os.listdir(cases_dir)
+                      if n.startswith("C-") and n.endswith(".md")])
+    print(f"已初始化 CASEBOOK: {target}")
+    print(f"案例数 {case_count}；对账行占位 31（空骨架默认红，添加案例后同步账目）")
+    print(f"校验: python {os.path.join('scripts', 'check_casebook.py')}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

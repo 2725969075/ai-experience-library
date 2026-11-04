@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""check_skill.py — validate the skill package itself.
+
+Usage: python scripts/check_skill.py [SKILL_DIR]
+Exit: 0 = pass; 1 = one or more checks failed.
+
+Checks:
+  1. SKILL.md exists; YAML frontmatter has name/description.
+  2. name is hyphen-case and matches the folder name.
+  3. description is one line and <= 1024 characters.
+  4. SKILL.md body is under 500 lines.
+  5. Required open-source and skill files exist; casebook data is external.
+  6. No TODO/FIXME placeholders in SKILL.md or README.md.
+  7. No obvious secrets or machine-specific absolute paths in text files.
+  8. Package must not contain the legacy in-package casebook directory.
+"""
+import os
+import re
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+REQUIRED = [
+    "SKILL.md",
+    "README.md",
+    "LICENSE",
+    "CONTRIBUTING.md",
+    "references/protocol-v3.4.md",
+    "references/startup-prompt.md",
+    "references/examples.md",
+    "assets/casebook_seed/00_索引.md",
+    "assets/casebook_seed/维护规则_结构条款.md",
+    "assets/casebook_seed/cases/_drafts/README.md",
+    "scripts/init_casebook.py",
+    "scripts/check_casebook.py",
+    "scripts/check_report_sediment.py",
+    "scripts/verify_exemption.py",
+    "scripts/check_forbidden_patterns.py",
+    "scripts/check_skill.py",
+    "scripts/check_all.py",
+]
+
+SECRET_PATTERNS = [
+    ("aws-access-key", re.compile(r"AKIA[0-9A-Z]{16}")),
+    ("github-token", re.compile(r"ghp_[A-Za-z0-9]{30,}")),
+    ("github-pat", re.compile(r"github_pat_[A-Za-z0-9_]{20,}")),
+    ("openai-key", re.compile(r"sk-[A-Za-z0-9]{20,}")),
+    ("slack-token", re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}")),
+    ("google-api-key", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
+    ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("quoted-secret", re.compile(
+        r"(?i)(api[_-]?key|secret|token|password)\s*[:=]\s*[\"'][^\"']{12,}[\"']")),
+]
+
+ABS_PATH_PATTERNS = [
+    ("windows-abs-path", re.compile(r"[A-Za-z]:\\")),
+    ("mac-home", re.compile(r"/Users/")),
+    ("linux-home", re.compile(r"/home/")),
+]
+
+TEXT_EXT = (".md", ".py", ".txt", ".yml", ".yaml", ".json")
+
+fails = []
+
+
+def fail(msg):
+    fails.append(msg)
+    print("FAIL " + msg)
+    return False
+
+
+def ok(msg):
+    print("PASS " + msg)
+    return True
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def parse_frontmatter(text):
+    m = re.match(r"^---\s*\n(.*?)\n---\s*\n", text, re.S)
+    if not m:
+        return None
+    data = {}
+    for line in m.group(1).splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if ":" not in line:
+            return None
+        key, val = line.split(":", 1)
+        data[key.strip()] = val.strip()
+    return data
+
+
+def walk_text_files():
+    for dirpath, dirnames, filenames in os.walk(ROOT):
+        dirnames[:] = [d for d in dirnames if d not in {".git", "__pycache__", ".venv", "node_modules"}]
+        for name in filenames:
+            if name.lower().endswith(TEXT_EXT):
+                yield os.path.join(dirpath, name)
+
+
+def main():
+    root = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else ROOT
+    skill_md = os.path.join(root, "SKILL.md")
+
+    print(f"ROOT {root}")
+
+    if not os.path.isfile(skill_md):
+        fail("SKILL.md 不存在")
+        return 1
+    text = read(skill_md)
+    fm = parse_frontmatter(text)
+    if fm is None:
+        fail("SKILL.md 缺少合法 YAML frontmatter（--- ... ---）")
+        return 1
+
+    name = fm.get("name", "")
+    desc = fm.get("description", "")
+    if not name:
+        fail("frontmatter 缺少 name")
+    elif not re.match(r"^[a-z0-9-]+$", name):
+        fail(f"name 不是 hyphen-case: {name}")
+    elif name != os.path.basename(root):
+        fail(f"name 与目录名不一致: {name} != {os.path.basename(root)}")
+    else:
+        ok(f"name={name}")
+
+    if not desc:
+        fail("frontmatter 缺少 description")
+    elif len(desc) > 1024:
+        fail(f"description 超过 1024 字符: {len(desc)}")
+    else:
+        ok(f"description {len(desc)} 字符")
+
+    body = re.sub(r"^---\s*\n.*?\n---\s*\n", "", text, count=1, flags=re.S)
+    body_lines = len(body.splitlines())
+    if body_lines >= 500:
+        fail(f"SKILL.md 正文 {body_lines} 行，超过 500 行上限")
+    else:
+        ok(f"SKILL.md 正文 {body_lines} 行")
+
+    for rel in REQUIRED:
+        if os.path.exists(os.path.join(root, rel)):
+            ok("存在 " + rel)
+        else:
+            fail("缺少 " + rel)
+
+    legacy_casebook = os.path.join(root, "references", "casebook")
+    if os.path.exists(legacy_casebook):
+        fail("v1.1 案例库应外置：包内不应存在案例库目录（references 下的 casebook）")
+    else:
+        ok("包内无案例库目录（已外置）")
+
+    for rel in ("SKILL.md", "README.md"):
+        p = os.path.join(root, rel)
+        if os.path.exists(p) and re.search(r"\bTODO\b|\bFIXME\b", read(p)):
+            fail(f"{rel} 仍有 TODO/FIXME 占位符")
+
+    for path in walk_text_files():
+        rel = os.path.relpath(path, root)
+        try:
+            content = read(path)
+        except UnicodeDecodeError:
+            fail(f"文本文件不是 UTF-8 编码: {rel}")
+            continue
+        for label, pat in SECRET_PATTERNS:
+            if pat.search(content):
+                fail(f"疑似密钥 [{label}] {rel}")
+        if path.lower().endswith(".md"):
+            for label, pat in ABS_PATH_PATTERNS:
+                if pat.search(content):
+                    fail(f"文档含机器绝对路径 [{label}] {rel}")
+
+    if fails:
+        print(f"\n{len(fails)} 项失败")
+        return 1
+    print("\n✓ SKILL 结构检查全绿")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
