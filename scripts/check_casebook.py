@@ -15,7 +15,8 @@
   4b. 变体小节：每个 C- 文件必须有 *变体* 小节头（空占位也算合规），
       否则「归入 C-xxx 变体」会指向不存在的落点
   5. 编号冲突：_drafts/ 的 D- 编号之间不重复
-  6. 协议引用完整性：协议文件里 [案 C-xxx] 引用的编号必须真实存在
+  6. 协议引用完整性：协议文件里 [案 C-xxx] 引用的编号必须真实存在；
+     例外：assets/external_case_ids.txt 登记的作者库编号允许本地缺失（包内不携带案例数据）
   7. D- 引用扫描：协议里不得出现引用形态的未转正草稿编号
 
 计数口径（写死，勿凭记忆）：勘误行（形状名列含「已并入」）计入索引提及、
@@ -36,6 +37,14 @@ if hasattr(sys.stdout, "reconfigure"):
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(SCRIPT_DIR)
 DEFAULT_CASEBOOK = str(Path.home() / ".ai-casebook")
+EXTERNAL_IDS_FILE = os.path.join(REPO_ROOT, "assets", "external_case_ids.txt")
+
+external_ids = set()
+if os.path.exists(EXTERNAL_IDS_FILE):
+    for _line in open(EXTERNAL_IDS_FILE, encoding="utf-8"):
+        _m = re.match(r"\s*(C-\d+)\b", _line)
+        if _m:
+            external_ids.add(_m.group(1))
 
 # 参数：--casebook 覆盖账本；--protocol 可重复
 casebook_arg = None
@@ -160,9 +169,13 @@ proto_candidates = [p for p in proto_candidates if os.path.exists(p)]
 if proto_candidates:
     proto = "\n".join(open(p, encoding="utf-8").read() for p in proto_candidates)
     refs = set(re.findall(r"\[案 (C-\d+)\]", proto))
-    missing = refs - c_ids
+    missing = refs - c_ids - external_ids
     if missing:
         fail(f"协议引用了不存在的案例（引用≠存在）: {sorted(missing)}")
+    allowed_missing = sorted((refs - c_ids) & external_ids)
+    if allowed_missing:
+        print(f"协议引用: {len(allowed_missing)} 个内置编号本地不存在"
+              f"（已按 assets/external_case_ids.txt 放行）")
     # 第 7 项：D- 草稿引用扫描（未转正不可引用；只匹配引用形态，
     # 协议 9.2 的「已起草 D-001」属提及形态，天然不匹配以下模式）
     d_tups = re.findall(r"\[案 (D-\d+)\]|依据 (D-\d+)|按 (D-\d+)\b|参照 (D-\d+)", proto)

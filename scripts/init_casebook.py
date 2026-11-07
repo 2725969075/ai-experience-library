@@ -93,7 +93,7 @@ def main():
     case_count = len([n for n in os.listdir(cases_dir)
                       if n.startswith("C-") and n.endswith(".md")])
     print(f"已初始化 CASEBOOK: {target}")
-    print(f"案例数 {case_count}；对账行占位 31（空骨架默认红，添加案例后同步账目）")
+    print(f"案例数 {case_count}；对账行占位 31（空骨架默认红：从零开始请把对账行改为 0 = 0；已有案例则同步账目）")
     print(f"校验: python {os.path.join('scripts', 'check_casebook.py')}")
     return 0
 

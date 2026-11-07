@@ -25,7 +25,7 @@ CODE_EXT = (".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".vue",
 PATTERNS = [
     ("js-nullish-true", re.compile(r"\?\?\s*true\b")),
     ("js-or-true", re.compile(r"\|\|\s*true\b")),
-    ("js-catch-return-true", re.compile(r"catch\s*\([^)]*\)\s*\{[^}]*return\s+true", re.S)),
+    ("js-catch-return-true", re.compile(r"catch\s*(?:\([^)]*\))?\s*\{[^}]*return\s+true", re.S)),
     ("py-except-pass", re.compile(r"except[^\n:]*:\s*(?:\n\s+)?pass\b")),
     ("py-except-return-true", re.compile(r"except[^\n:]*:\s*(?:\n\s+)?return\s+True\b")),
     ("shell-or-true", re.compile(r"2>\s*/dev/null\s*\|\|\s*true")),
@@ -70,6 +70,7 @@ def selftest():
     cases = {
         "bad.js": "const a = value ?? true;\nconst b = value || true;\n",
         "bad2.js": "try { go(); } catch (e) { return true }\n",
+        "bad4.js": "try { go(); } catch { return true }\n",
         "bad.py": "try:\n    go()\nexcept Exception:\n    return True\n",
         "bad3.py": "try:\n    go()\nexcept Exception:\n    pass\n",
         "bad.sh": "cmd 2>/dev/null || true\nset +e\n",
@@ -85,12 +86,20 @@ def selftest():
                 "py-except-return-true", "py-except-pass",
                 "shell-or-true", "shell-set-plus-e"}
     missing = expected - labels
+
+    def hit_in(name, label):
+        return any(os.path.basename(h[0]) == name and h[2] == label for h in hits)
+
+    catch_paren = hit_in("bad2.js", "js-catch-return-true")
+    catch_no_paren = hit_in("bad4.js", "js-catch-return-true")
     good_clean = not any(os.path.basename(h[0]) == "good.js" for h in hits)
-    ok = not missing and good_clean
+    ok = (not missing and good_clean and catch_paren and catch_no_paren)
     for label in sorted(labels):
         print("HIT " + label)
     if missing:
         print("MISS " + ", ".join(sorted(missing)))
+    print("PASS catch (e) 带参数命中" if catch_paren else "FAIL catch (e) 带参数漏检")
+    print("PASS catch 无参绑定命中" if catch_no_paren else "FAIL catch 无参绑定漏检")
     print("PASS good.js 未误报" if good_clean else "FAIL good.js 被误报")
     print("RESULT:", "GREEN" if ok else "RED")
     return 0 if ok else 1

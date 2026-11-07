@@ -36,6 +36,7 @@ REQUIRED = [
     "assets/casebook_seed/00_索引.md",
     "assets/casebook_seed/维护规则_结构条款.md",
     "assets/casebook_seed/cases/_drafts/README.md",
+    "assets/external_case_ids.txt",
     "scripts/init_casebook.py",
     "scripts/check_casebook.py",
     "scripts/check_report_sediment.py",

@@ -27,7 +27,7 @@ AI 编程助手最常见的失败，不是“不会做”，而是：
 - **12 条 S 层红线**：静默跳过、假绿、旧产物、伪迁移、探针撒谎、密钥外泄等。
 - **8 条 A 层判据**：防超纲、判分与提示分离、多副本逐份对照、身份判据等。
 - **4 条 B 层方向**：顾问身份、追根因、高内聚低耦合、极简输出。
-- **用户级案例库**：当前 31 条正式案例 + 4 条草稿，保存在 `~/.ai-casebook/`；按“形状”检索，命中才展开，不整篇注入。
+- **用户级案例库**：作者当前 31 条正式案例 + 4 条草稿，保存在 `~/.ai-casebook/`（个人库，不随包分发；新用户从空骨架起步）；按“形状”检索，命中才展开，不整篇注入。
 - **6 个校验脚本**：案例账目、报告三节、豁免矩阵、S2 禁词、skill 结构、一键全检。
 
 ## 快速开始
@@ -68,13 +68,14 @@ python scripts/init_casebook.py
 ```
 
 默认生成 `~/.ai-casebook/` 骨架；已存在时不覆盖，确认重建才加 `--force`（会丢现有账目）。
+从零开始的用户，初始化后把索引里的对账行改为 `0 = 0`（详见「怎么验证」）。
 已有案例库可跳过这一步。
 
 ### 4. 使用
 
 - 直接调用：`/ai-dev-gate`
 - 或让它按 `description` 自动触发：当你说“已修复/验证通过/测试全绿/完成”，或同一问题调试超过两轮时。
-- 新项目冷启动：把 [`references/startup-prompt.md`](references/startup-prompt.md) 里的 23 条整段粘贴到会话开头。
+- 新项目冷启动：把 [`references/startup-prompt.md`](references/startup-prompt.md) 里的 24 条整段粘贴到会话开头。
 
 ## 30 秒演示
 
@@ -117,7 +118,7 @@ ai-dev-gate/
 ├── CHANGELOG.md                   # 版本记录
 ├── references/
 │   ├── protocol-v3.4.md           # 完整协议（九章）
-│   ├── startup-prompt.md          # 新项目一键启动词（23 条）
+│   ├── startup-prompt.md          # 新项目一键启动词（24 条）
 │   └── examples.md                # 四个 worked example
 ├── scripts/
 │   ├── init_casebook.py           # 初始化 ~/.ai-casebook 骨架
@@ -129,10 +130,11 @@ ai-dev-gate/
 │   └── check_skill.py             # SKILL 结构/密钥/绝对路径
 └── assets/
     ├── incident_ledger_template.md# 批次沉淀现场清单
+    ├── external_case_ids.txt      # 协议内置引用的作者库编号（放行清单）
     └── casebook_seed/             # 空骨架种子（索引模板/维护规则/草稿区）
 ```
 
-案例数据不在包内：默认存放在 `~/.ai-casebook/`（31 条正式 + 4 条草稿 + 索引 + 维护规则）。
+案例数据不在包内：默认存放在 `~/.ai-casebook/`（作者当前 31 条正式 + 4 条草稿；新用户初始化后为空骨架 + 索引 + 维护规则）。
 仓库根另有 `.gitignore` 与 `.gitattributes`（文本统一 LF）。
 
 ## 怎么验证
@@ -144,14 +146,15 @@ python scripts/check_all.py
 它会依次跑：
 
 - skill 结构检查（frontmatter、必需文件、包内无案例数据、密钥、绝对路径）；
-- 案例库账目（默认校验 `~/.ai-casebook`：31 条对账、健康行、断链、孤儿、编号冲突、协议引用；首次先运行 `init_casebook.py`）；
+- 案例库账目（默认校验 `~/.ai-casebook`：对账、健康行、断链、孤儿、编号冲突、协议引用；首次先运行 `init_casebook.py`）；
 - 报告三节检查自测；
 - 9.7 豁免矩阵；
 - S2 禁词扫描自测。
 
 全部退出码 0 才算绿。脚本只依赖 Python 3.9+ 标准库，Windows/Linux/macOS 可用。
 若 `~/.ai-casebook` 尚未初始化，`check_all.py` 会退出非 0 并给出 init 提示。
-空骨架默认红：对账行占位 31、案例 0，填充案例并同步账目后才转绿。
+空骨架默认红：对账行占位 31、案例 0。两条路：① 从零开始——把索引里的对账行改为 `0 = 0`；② 已有案例库——同步对账行与健康行。
+协议里引用的 C-001… 等编号是作者案例库编号，不随包分发，已登记在 `assets/external_case_ids.txt`，本地缺失不判断链；不在清单里的编号必须真实存在。
 
 ## 设计原则
 
@@ -163,7 +166,7 @@ python scripts/check_all.py
 
 ## 在场性边界
 
-skill 自动触发是概率事件：未加载本 skill 的会话没有闸门拦截。关键项目在新会话开头粘贴 [`references/startup-prompt.md`](references/startup-prompt.md)（23 条，含三道锁）兜底；`python scripts/check_all.py` 是最终的人工兜底。
+skill 自动触发是概率事件：未加载本 skill 的会话没有闸门拦截。关键项目在新会话开头粘贴 [`references/startup-prompt.md`](references/startup-prompt.md)（24 条，含三道锁）兜底；`python scripts/check_all.py` 是最终的人工兜底。
 
 ## 转正裁决人
 
@@ -208,8 +211,8 @@ skill 自动触发是概率事件：未加载本 skill 的会话没有闸门拦�
 
 ## 状态
 
-- Skill 版本：v1.1.0
+- Skill 版本：v1.1.2
 - 协议版本：V3.4
-- 案例库：31 条正式 + 4 条草稿（用户级 `~/.ai-casebook/`，不随包分发）
+- 案例库：作者本机 31 条正式 + 4 条草稿（用户级 `~/.ai-casebook/`，不随包分发）
 - 包内案例数据：无
 - 维护方式：案例驱动；红线总数上限 30 条，超过先做蒸馏
