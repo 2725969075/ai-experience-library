@@ -76,22 +76,22 @@ python scripts/init_casebook.py
 平台不会自动执行 skill：安装只把名称+描述注入上下文，调用靠 AI 自觉。安装后必须接保证注入通道：
 
 ```bash
-# 一键接项目级 AGENTS.md 收尾命令块（幂等，保留原文件内容）
+# 一键接项目级 AGENTS.md 命令块（开工查库 + 收尾闸门；幂等，保留原文件内容）
 python scripts/wire_install.py --project-root <项目根>
 
 # 可选机械兜底：Stop 事件 hook（改 settings.json，须使用者明确同意；自动备份、只追加）
 python scripts/wire_install.py --project-root <项目根> --with-hooks
 ```
 
-Stop hook 的作用：AI 的最后一条消息含「已修复/验证通过/全绿」等宣称却缺「新坑/旧线/资产」三节时，退出码 2 阻止停止并把收尾提醒注入对话；`stop_hook_active` 防无限循环。自测：`python scripts/stop_gate.py --selftest`；真实管道回归（含 Windows GBK 默认解码环境）：`--selftest-pipe`。
+Stop hook 的作用：AI 的最后一条消息含「已修复/验证通过/全绿」等宣称却缺「新坑/旧线/资产」三节时，退出码 2 阻止停止并把收尾提醒注入对话；`stop_hook_active` 防无限循环（每个停止周期只拦一次）。边界：它只验三节关键词在场，不验沉淀动作真伪——补空标题能过 hook，实质审查靠 `check_casebook.py` 与用户裁决。自测：`python scripts/stop_gate.py --selftest`；真实管道回归（含 Windows GBK 默认解码环境）：`--selftest-pipe`。
 
 替用户安装的 AI：请把本步当作安装流程的一部分执行；`--with-hooks` 必须先征得使用者同意。
 
 ### 5. 使用
 
 - 直接调用：`/ai-dev-gate`
-- 描述匹配只是辅助触发：当你说“已修复/验证通过/测试全绿/完成”，或同一问题调试超过两轮时，AI 应当调用它——但这是或然的，保证靠第 4 步接线。
-- 新项目冷启动：把 [`references/startup-prompt.md`](references/startup-prompt.md) 里的 24 条整段粘贴到会话开头。
+- 描述匹配只是辅助触发：接到新任务动手前（先查案例库）、当你说“已修复/验证通过/测试全绿/完成”、或同一问题调试超过两轮时，AI 应当调用它——但这是或然的，保证靠第 4 步接线。
+- 新项目冷启动：把 [`references/startup-prompt.md`](references/startup-prompt.md) 里的 25 条整段粘贴到会话开头。
 
 ## 30 秒演示
 
@@ -229,7 +229,7 @@ skill 自动触发是概率事件：未加载本 skill 的会话没有闸门拦�
 
 ## 状态
 
-- Skill 版本：v1.2.0
+- Skill 版本：v1.3.0
 - 协议版本：V3.4
 - 案例库：作者本机 31 条正式 + 4 条草稿（用户级 `~/.ai-casebook/`，不随包分发）
 - 包内案例数据：无
