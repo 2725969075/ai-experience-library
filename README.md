@@ -83,7 +83,7 @@ python scripts/wire_install.py --project-root <项目根>
 python scripts/wire_install.py --project-root <项目根> --with-hooks
 ```
 
-Stop hook 的作用：AI 的最后一条消息含「已修复/验证通过/全绿」等宣称却缺「新坑/旧线/资产」三节时，退出码 2 阻止停止并把收尾提醒注入对话；`stop_hook_active` 防无限循环。自测：`python scripts/stop_gate.py --selftest`。
+Stop hook 的作用：AI 的最后一条消息含「已修复/验证通过/全绿」等宣称却缺「新坑/旧线/资产」三节时，退出码 2 阻止停止并把收尾提醒注入对话；`stop_hook_active` 防无限循环。自测：`python scripts/stop_gate.py --selftest`；真实管道回归（含 Windows GBK 默认解码环境）：`--selftest-pipe`。
 
 替用户安装的 AI：请把本步当作安装流程的一部分执行；`--with-hooks` 必须先征得使用者同意。
 

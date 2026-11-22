@@ -67,11 +67,40 @@ def selftest():
     return 0
 
 
+def selftest_pipe():
+    """子进程走真实 stdin 管道；强制关 UTF-8 模式，复现 Windows GBK 默认解码。"""
+    import os
+    env = dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING="")
+    cases = [
+        ("管道·宣称缺节→exit2", {"last_assistant_message": "已修复，全部通过。"}, 2),
+        ("管道·带三节→exit0", {"last_assistant_message": "已修复。新坑：无 旧线：C-029 资产：a.py"}, 0),
+        ("管道·防循环→exit0", {"stop_hook_active": True, "last_assistant_message": "已修复。"}, 0),
+    ]
+    failed = 0
+    for name, payload, want in cases:
+        r = subprocess.run([sys.executable, os.path.abspath(__file__)],
+                           input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                           capture_output=True, env=env)
+        good = r.returncode == want and (want != 2 or "新坑".encode("utf-8") in r.stderr)
+        print(("PASS " if good else "FAIL ") + name + f" (exit={r.returncode})")
+        if not good:
+            failed += 1
+    if failed:
+        print(f"\n{failed} 项失败")
+        return 1
+    print("\n✓ stop_gate 管道自测全绿（GBK 默认环境下 UTF-8 宣称仍命中）")
+    return 0
+
+
 def main():
     if "--selftest" in sys.argv:
         return selftest()
+    if "--selftest-pipe" in sys.argv:
+        return selftest_pipe()
     try:
-        payload = json.load(sys.stdin)
+        # Windows 重定向 stdin 默认按 GBK 解码，UTF-8 中文宣称会变乱码永不命中；
+        # 必须读原始字节显式按 UTF-8 解码（宿主事件 JSON 为 UTF-8）。
+        payload = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     except Exception:
         return 0
     if not isinstance(payload, dict):
