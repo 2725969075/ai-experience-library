@@ -1,8 +1,6 @@
 # ai-dev-gate
 
-**让 AI 不能把“没验过”说成“验过了”。**
-
-一个给 AI 辅助开发用的质量闸门与事故记忆系统。它不教 AI 怎么写字，而是盯住 AI 最容易出问题的地方：**做得看起来很对，实际没验过。**
+一个用于AI 辅助开发用的质量闸门与事故记忆skill。它盯住 AI 最容易出问题的地方：**做得看起来很对，实际没验过。**并且将这些事故记录下来存为案例下次再使用。
 
 > AI-assisted development quality gate and incident memory. It makes “not verified” impossible to disguise as “verified”.
 
