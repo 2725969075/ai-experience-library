@@ -281,3 +281,5 @@
 - 2026-10-27：补 9.7 反向验证 `scripts/verify_exemption.py`（七类分类 + 三节反例全绿）；新增 S12 报告扫描器 `scripts/check_report_sediment.py`（只验三节存在，`--selftest` 正反例通过）；结构条款版本引用 V3.2→V3.4；`check_casebook.py` 缺协议改为 fail（退出非 0），并增转正链 Z 对齐校验；索引补四条转正链。
 - 2026-10-27：`check_casebook.py` 增每个 C- 文件 `*变体*` 小节头校验（空占位合规）；删除 C-030 变体节反向验证 exit=1，恢复后全绿，防止「归入 C-xxx 变体」引用悬空。
 - 2026-11-07：9.1 增「计数判据适用性」段——计数以文件痕迹为准，不以会话记忆为准，压缩导致无法核对时按命中处理（v1.1.1 压缩恢复补丁）；startup-prompt 增至 24 条。
+- 2026-11-22：SKILL.md 新增「安装与接线」节，快速开始第 4 步去掉「按描述自动触发」的保证性措辞。原因：Slotbound 批次 skill 已安装但收尾未触发沉淀，靠用户提醒才补（C-029 变体）——平台不自动执行 skill，触发必须接保证注入通道（项目 AGENTS.md / 用户记忆索引动作口令 / hooks 兜底），「已安装」不等于「闸门已生效」。
+- 2026-11-22（v1.2.0）：新增 `scripts/wire_install.py`（安装接线：AGENTS.md 命令块幂等写入 + 经使用者同意的 Stop hook 安装，写前备份）与 `scripts/stop_gate.py`（Stop 事件兜底：完成宣称缺三节→退出码 2 阻止停止并注入提醒，stop_hook_active 防循环）。安装方含替用户安装的 AI，接线是安装流程的一部分；改 settings.json 必须先征得使用者同意。

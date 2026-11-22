@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""wire_install.py — 安装后一键接线（ai-dev-gate 触发通道）。
+
+skill 安装只注入名称+描述，平台不自动执行；本脚本把触发接成保证通道：
+  1. 默认：向项目根 AGENTS.md 幂等写入「收尾强制闸门」命令块（标记块，重复运行只更新块内）。
+  2. --with-hooks：向 settings.json 追加 Stop 事件 hook（stop_gate.py 机械兜底）。
+     改 settings.json 属敏感操作：必须使用者明确同意后由安装方加此标志；
+     写入前自动备份 settings.json.bak-<时间戳>，只追加不覆盖既有 hooks。
+
+用法：
+  python scripts/wire_install.py                     # 只接 AGENTS.md（当前目录为项目根）
+  python scripts/wire_install.py --project-root DIR  # 指定项目根
+  python scripts/wire_install.py --with-hooks        # 同时装 Stop hook（用户级 settings）
+  python scripts/wire_install.py --with-hooks --scope project  # hook 装项目级 .qoder/settings.json
+  python scripts/wire_install.py --dry-run           # 只打印将做什么，不落盘
+"""
+import argparse
+import datetime
+import io
+import json
+import os
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STOP_GATE = os.path.join(HERE, "stop_gate.py")
+
+BEGIN = "<!-- ai-dev-gate:begin（wire_install.py 生成，勿手改块内；重跑脚本更新） -->"
+END = "<!-- ai-dev-gate:end -->"
+
+BLOCK = BEGIN + """
+## 收尾强制闸门（ai-dev-gate）
+
+任何任务在准备说「已修复 / 验证通过 / 全绿 / 完成」之前，必须先执行 ai-dev-gate 收尾流程，缺一即视为未收尾：
+
+1. 调用 Skill `ai-dev-gate`，过 9.1 触发清单（同一问题调试超两轮 / 推翻自己结论 / 用户报障首判不成立 / 修复耗时超预估两倍 / 上下文被压缩）。
+2. 命中判据的落点只能是：`~/.ai-casebook/` 的 D- 草稿、既有 C- 案例变体、或 9.2 白名单缺席理由。只写聊天汇报或 AI 记忆不算沉淀。
+3. 汇报带三节：新坑（D- 编号或「无」）/ 旧线（C- 编号，差点违反还是被挡住）/ 资产（脚本路径）。
+4. 跑 `python ~/.qoder/skills/ai-dev-gate/scripts/check_casebook.py`（项目级安装则用项目内路径），更新索引对账行与健康行。
+5. 会话经历过上下文压缩时：先重读 skill 启动词与 `~/.ai-casebook/00_索引.md`，判据计数无法核对按命中处理。
+
+依据：skill 安装不等于自动执行（平台只注入名称+描述）；本块是项目内保证注入的触发通道。
+""" + END
+
+
+def wire_agents(project_root, dry_run):
+    path = os.path.join(project_root, "AGENTS.md")
+    old = ""
+    if os.path.isfile(path):
+        old = io.open(path, encoding="utf-8").read()
+    if BEGIN in old and END in old:
+        pre, rest = old.split(BEGIN, 1)
+        _, post = rest.split(END, 1)
+        new = pre + BLOCK + post
+        action = "更新已有命令块"
+    elif old.strip():
+        new = old.rstrip() + "\n\n" + BLOCK + "\n"
+        action = "追加命令块（保留原内容）"
+    else:
+        new = "# 项目常设指令\n\n" + BLOCK + "\n"
+        action = "新建 AGENTS.md"
+    if new == old:
+        print(f"[AGENTS.md] 已是最新，无需改动：{path}")
+        return
+    print(f"[AGENTS.md] {action}：{path}")
+    if not dry_run:
+        io.open(path, "w", encoding="utf-8", newline="\n").write(new)
+
+
+def settings_path(scope, project_root):
+    if scope == "project":
+        return os.path.join(project_root, ".qoder", "settings.json")
+    return os.path.join(os.path.expanduser("~"), ".qoder", "settings.json")
+
+
+def wire_hooks(scope, project_root, dry_run):
+    path = settings_path(scope, project_root)
+    data = {}
+    if os.path.isfile(path):
+        data = json.load(io.open(path, encoding="utf-8"))
+    hooks = data.setdefault("hooks", {})
+    stop_list = hooks.setdefault("Stop", [])
+    cmd = f'"{sys.executable}" "{STOP_GATE}"'
+    for group in stop_list:
+        for h in group.get("hooks", []):
+            if "stop_gate.py" in h.get("command", ""):
+                print(f"[hooks] Stop hook 已存在，跳过：{path}")
+                return
+    stop_list.append({"hooks": [{"type": "command", "command": cmd}]})
+    print(f"[hooks] 将向 {path} 的 hooks.Stop 追加：{cmd}")
+    if dry_run:
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.isfile(path):
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        bak = path + f".bak-{stamp}"
+        io.open(bak, "w", encoding="utf-8").write(io.open(path, encoding="utf-8").read())
+        print(f"[hooks] 已备份原配置：{bak}")
+    io.open(path, "w", encoding="utf-8", newline="\n").write(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    print("[hooks] 写入完成。请在 设置 → Integrations → Hooks 确认 Stop 事件已登记；"
+          "登记≠已触发，实际拦截效果见 stop_gate.py --selftest 与下次收尾。")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="ai-dev-gate 安装接线")
+    ap.add_argument("--project-root", default=os.getcwd())
+    ap.add_argument("--with-hooks", action="store_true",
+                    help="装 Stop hook（改 settings.json，须使用者明确同意）")
+    ap.add_argument("--scope", choices=("user", "project"), default="user")
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+    root = os.path.abspath(args.project_root)
+    if not os.path.isdir(root):
+        print(f"项目根不存在：{root}")
+        return 1
+    if not os.path.isfile(STOP_GATE):
+        print(f"缺少 stop_gate.py：{STOP_GATE}")
+        return 1
+    wire_agents(root, args.dry_run)
+    if args.with_hooks:
+        wire_hooks(args.scope, root, args.dry_run)
+    else:
+        print("[hooks] 未装（默认不碰 settings.json）。使用者明确同意后加 --with-hooks。")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

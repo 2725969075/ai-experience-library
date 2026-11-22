@@ -71,10 +71,26 @@ python scripts/init_casebook.py
 从零开始的用户，初始化后把索引里的对账行改为 `0 = 0`（详见「怎么验证」）。
 已有案例库可跳过这一步。
 
-### 4. 使用
+### 4. 接线（装上不等于会触发）
+
+平台不会自动执行 skill：安装只把名称+描述注入上下文，调用靠 AI 自觉。安装后必须接保证注入通道：
+
+```bash
+# 一键接项目级 AGENTS.md 收尾命令块（幂等，保留原文件内容）
+python scripts/wire_install.py --project-root <项目根>
+
+# 可选机械兜底：Stop 事件 hook（改 settings.json，须使用者明确同意；自动备份、只追加）
+python scripts/wire_install.py --project-root <项目根> --with-hooks
+```
+
+Stop hook 的作用：AI 的最后一条消息含「已修复/验证通过/全绿」等宣称却缺「新坑/旧线/资产」三节时，退出码 2 阻止停止并把收尾提醒注入对话；`stop_hook_active` 防无限循环。自测：`python scripts/stop_gate.py --selftest`。
+
+替用户安装的 AI：请把本步当作安装流程的一部分执行；`--with-hooks` 必须先征得使用者同意。
+
+### 5. 使用
 
 - 直接调用：`/ai-dev-gate`
-- 或让它按 `description` 自动触发：当你说“已修复/验证通过/测试全绿/完成”，或同一问题调试超过两轮时。
+- 描述匹配只是辅助触发：当你说“已修复/验证通过/测试全绿/完成”，或同一问题调试超过两轮时，AI 应当调用它——但这是或然的，保证靠第 4 步接线。
 - 新项目冷启动：把 [`references/startup-prompt.md`](references/startup-prompt.md) 里的 24 条整段粘贴到会话开头。
 
 ## 30 秒演示
@@ -127,7 +143,9 @@ ai-dev-gate/
 │   ├── check_report_sediment.py   # 报告“新坑/旧线/资产”三节
 │   ├── verify_exemption.py        # 轻量任务豁免矩阵
 │   ├── check_forbidden_patterns.py# S2 静默成功模式扫描
-│   └── check_skill.py             # SKILL 结构/密钥/绝对路径
+│   ├── check_skill.py             # SKILL 结构/密钥/绝对路径
+│   ├── wire_install.py            # 安装接线：AGENTS.md 命令块 + 可选 Stop hook
+│   └── stop_gate.py               # Stop hook：宣称缺三节→阻止停止并注入提醒
 └── assets/
     ├── incident_ledger_template.md# 批次沉淀现场清单
     ├── external_case_ids.txt      # 协议内置引用的作者库编号（放行清单）
@@ -166,7 +184,7 @@ python scripts/check_all.py
 
 ## 在场性边界
 
-skill 自动触发是概率事件：未加载本 skill 的会话没有闸门拦截。关键项目在新会话开头粘贴 [`references/startup-prompt.md`](references/startup-prompt.md)（24 条，含三道锁）兜底；`python scripts/check_all.py` 是最终的人工兜底。
+skill 自动触发是概率事件：未加载本 skill 的会话没有闸门拦截。保证通道按强度排序：`wire_install.py` 写入的项目 AGENTS.md 命令块（项目内保证注入）→ 用户级记忆索引动作口令（跨项目）→ Stop hook 机械兜底（须使用者同意）。关键项目在新会话开头粘贴 [`references/startup-prompt.md`](references/startup-prompt.md)（24 条，含三道锁）兜底；`python scripts/check_all.py` 是最终的人工兜底。
 
 ## 转正裁决人
 
@@ -211,7 +229,7 @@ skill 自动触发是概率事件：未加载本 skill 的会话没有闸门拦�
 
 ## 状态
 
-- Skill 版本：v1.1.2
+- Skill 版本：v1.2.0
 - 协议版本：V3.4
 - 案例库：作者本机 31 条正式 + 4 条草稿（用户级 `~/.ai-casebook/`，不随包分发）
 - 包内案例数据：无

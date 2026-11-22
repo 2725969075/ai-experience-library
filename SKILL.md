@@ -104,6 +104,8 @@ python scripts/check_report_sediment.py <report.md>   # 三节检查
 python scripts/verify_exemption.py          # 9.7 豁免矩阵
 python scripts/check_forbidden_patterns.py <path>     # S2 静默成功模式扫描
 python scripts/check_skill.py               # SKILL 结构/密钥/绝对路径检查
+python scripts/wire_install.py [--with-hooks]  # 安装接线：AGENTS.md 命令块 + 可选 Stop hook
+python scripts/stop_gate.py --selftest      # Stop hook 拦截/放行/防循环自测
 ```
 
 所有脚本只依赖 Python 3.9+ 标准库，输出 UTF-8，可直接在 Windows/Linux/macOS 运行。
@@ -123,9 +125,20 @@ python scripts/check_skill.py               # SKILL 结构/密钥/绝对路径�
 - 案例库从空开始生长，不是行业标准；协议里的 C-xxx 是作者库编号，本地缺失见 `assets/external_case_ids.txt`；新增案例必须过索引查重与账目校验。
 - 轻量任务有白名单豁免，但豁免不是静默跳过：报告仍带三节，三问照答。
 
+## 安装与接线（装上不等于会触发）
+
+平台不会自动执行 skill：安装只把名称+描述注入上下文，是否调用取决于模型自觉。长任务收尾注意力最弱、上下文压缩会丢早期约定，只靠描述匹配必然漏触发（2026-11-22 实测：skill 已安装，收尾仍未沉淀，靠用户提醒才补，见 C-029 变体）。因此安装后必须接线，按强度排序：
+
+1. **项目级常设指令**：在项目根 `AGENTS.md` 写入收尾强制命令（说「已修复/完成」前必过 9.1 清单+三节+落案例库+跑 check_casebook.py）。这是项目内保证注入的通道。
+2. **用户级记忆索引**：把动作口令直接写进记忆索引行（不是只写「要沉淀」，而是写「说完成前必跑什么」），覆盖所有项目。
+3. **机械兜底（可选）**：配置 Stop 事件 hook，收尾宣称缺三节时阻止停止并注入提醒。属敏感配置，先经用户确认。
+
+**安装方（含替用户安装的 AI）注意**：安装完成后运行 `python scripts/wire_install.py --project-root <项目根>` 一键接第 1 条（幂等、保留原文件）；使用者明确同意改 settings.json 后才加 `--with-hooks`（自动备份、只追加不覆盖）。第 2 条按平台记忆机制手工接。三条都没有时，本 skill 的触发是或然的；汇报里不得把「skill 已安装」说成「闸门已生效」。
+
 ## 快速开始
 
 1. 把本目录放到 `.qoder/skills/ai-dev-gate/`（项目级）或 `~/.qoder/skills/ai-dev-gate/`（用户级）。
 2. 运行 `/skills reload`，再用 `/skills list` 确认。
 3. 首次使用运行 `python scripts/init_casebook.py` 初始化 `~/.ai-casebook/`（已有案例库可跳过）。
-4. 在准备说“已修复/验证通过/全绿”时调用 `/ai-dev-gate`，或让它按描述自动触发。
+4. 运行 `python scripts/wire_install.py --project-root <项目根>` 接线（详见「安装与接线」）；hooks 兜底须使用者明确同意后加 `--with-hooks`。
+5. 此后在准备说“已修复/验证通过/全绿”时调用 `/ai-dev-gate`。描述匹配只是辅助触发，不是保证。
