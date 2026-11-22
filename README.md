@@ -1,7 +1,6 @@
 # ai-dev-gate
 
-一个用于AI 辅助开发用的质量闸门与事故记忆skill。它盯住 AI 最容易出问题的地方：**做得看起来很对，实际没验过。**并且将这些事故记录下来存为案例下次再使用。
-
+一个用于AI 辅助开发用的质量闸门与事故记忆的skill。
 > AI-assisted development quality gate and incident memory. It makes “not verified” impossible to disguise as “verified”.
 
 ---
