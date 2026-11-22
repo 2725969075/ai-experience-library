@@ -18,6 +18,8 @@
   6. 协议引用完整性：协议文件里 [案 C-xxx] 引用的编号必须真实存在；
      例外：assets/external_case_ids.txt 登记的作者库编号允许本地缺失（包内不携带案例数据）
   7. D- 引用扫描：协议里不得出现引用形态的未转正草稿编号
+  8. 操作知识层：playbooks/ 存在时，手册索引↔手册文件断链/孤儿目录、
+     案例/草稿里 playbooks/ 指针的存在性（缺省 playbooks/ 时跳过，向后兼容）
 
 计数口径（写死，勿凭记忆）：勘误行（形状名列含「已并入」）计入索引提及、
 不计入有效条目；存档文件必须放 cases/ 子目录——本脚本只数 cases/ 根目录
@@ -186,6 +188,42 @@ if proto_candidates:
 else:
     fail("未找到协议文件（references/protocol-v3.4.md 或 SKILL.md），第 6/7 项引用检查无法执行"
          "——静默跳过=S1 铁律禁止的形状；缺协议必须退出非 0，不能当作通过")
+
+# ---- 8. 操作知识层（playbooks）对账：索引↔手册文件↔案例指针 ----
+# playbooks/ 缺省时跳过（向后兼容）；存在则手册索引必须在、链接不悬空、无孤儿目录。
+PLAYBOOKS = os.path.join(BASE, "playbooks")
+PB_INDEX = os.path.join(PLAYBOOKS, "00_手册索引.md")
+if os.path.isdir(PLAYBOOKS):
+    pb_text = open(PB_INDEX, encoding="utf-8").read() if os.path.exists(PB_INDEX) else ""
+    if not pb_text:
+        fail(f"playbooks/ 存在但手册索引缺失或为空: {PB_INDEX}")
+    pb_links = set()
+    for link in re.findall(r"\]\(([^)]+)\)", pb_text):
+        if link.startswith(("http://", "https://", "#")):
+            continue
+        pb_links.add(link.replace("\\", "/"))
+        if not os.path.exists(os.path.join(PLAYBOOKS, link)):
+            fail(f"手册索引断链: {link}")
+    for d in sorted(os.listdir(PLAYBOOKS)):
+        dp = os.path.join(PLAYBOOKS, d)
+        if not os.path.isdir(dp):
+            continue
+        manual = os.path.join(d, "手册.md").replace("\\", "/")
+        if not os.path.exists(os.path.join(dp, "手册.md")):
+            fail(f"手册目录缺 手册.md: {d}/")
+        elif manual not in pb_links:
+            fail(f"孤儿手册（手册索引未登记）: {d}/")
+    # 案例/草稿里的 playbooks/ 指针必须指向真实文件（「操作知识」指针行不悬空）
+    for f in c_files + glob.glob(os.path.join(DRAFTS, "D-*.md")):
+        text = open(f, encoding="utf-8").read()
+        for ptr in re.findall(r"playbooks/[^\s)）」，。；、`（(]+", text):
+            ptr = ptr.rstrip("/")
+            if not os.path.exists(os.path.join(BASE, ptr)):
+                fail(f"案例操作知识指针断链: {os.path.basename(f)} -> {ptr}")
+    print(f"操作手册: {len(pb_links)} 本登记 / "
+          f"{sum(1 for d in os.listdir(PLAYBOOKS) if os.path.isdir(os.path.join(PLAYBOOKS, d)))} 个目录")
+else:
+    print("操作手册: playbooks/ 不存在，跳过（向后兼容）")
 
 # ---- 结果 ----
 print(f"对账: 索引 {len(idx_ids)} 条有效 / 实际文件 {len(c_ids)} 个")
