@@ -1,12 +1,15 @@
 # ai-dev-gate
 
-**让 AI 不能把“没验过”说成“验过了”。**
+一个用于AI 辅助开发用的质量闸门与事故记忆的skill。
+> AI-assisted development quality gate and incident memory. It makes “not verified” impossible to disguise as “verified”。
 
-`ai-dev-gate` 是一个给 AI 编程助手使用的质量闸门与事故记忆 Skill。它不教 AI 通用开发方法，只盯住三件事：
+它不教 AI 通用开发方法，只盯住三件事：
 
 1. **真实验证**：完成宣称必须有真实运行、解析结果和反向验证。
 2. **事故记忆**：开工先查案例库和操作手册，避免重复踩坑。
 3. **错误沉淀**：错误必须落到案例草稿、既有案例变体或操作手册。
+
+---
 
 ## 为什么需要它
 
