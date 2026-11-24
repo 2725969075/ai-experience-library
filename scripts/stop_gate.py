@@ -37,9 +37,9 @@ def evaluate(payload):
         "ai-dev-gate 收尾闸门拦截：检测到完成宣称，但汇报缺少三节中的 "
         + "、".join(missing)
         + "。请先调用 ai-dev-gate 完成收尾：补真实命令、退出码和解析结果；"
-        "逐条过触发清单；命中项落到 ~/.ai-casebook/ 的 D- 草稿或既有案例变体，"
-        "未命中写“无新坑、不建草稿”；汇报补齐「新坑/旧线/资产」三节并答三问；"
-        "跑 check_casebook.py 更新对账行、健康行和草稿数。完成后再结束。"
+        "逐条过触发清单；新草稿用 manage_casebook.py create 计 1，后续命中用 hit 计次，"
+        "第 3 次自动转正，不足 3 次人工 promote/discard；未命中写“无新坑、不建草稿”；"
+        "汇报补齐「新坑/旧线/资产」三节并答三问；跑 check_casebook.py 核对账目。完成后再结束。"
     )
     return 2, text
 

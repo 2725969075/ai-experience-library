@@ -15,6 +15,8 @@
   4b. 变体小节：每个 C- 文件必须有 *变体* 小节头（空占位也算合规），
       否则「归入 C-xxx 变体」会指向不存在的落点
   5. 编号冲突：_drafts/ 的 D- 编号之间不重复
+  5b. 草稿计数：受管草稿次数从 1 起且未到 3；到 3 必须已转正
+  5c. 草稿数：_drafts/README.md 的当前草稿数必须等于实际 D- 文件数
   6. 协议引用完整性：协议文件里 [案 C-xxx] 引用的编号必须真实存在；
      例外：assets/external_case_ids.txt 登记的作者库编号允许本地缺失（包内不携带案例数据）
   7. D- 引用扫描：协议里不得出现引用形态的未转正草稿编号
@@ -147,20 +149,54 @@ for f in c_files:
     if cid not in idx_ids:
         fail(f"孤儿文件（索引未登记）: {cid}")
 
-# ---- 4b. 变体小节（变体落点不可悬空）----
+# ---- 4b. 变体小节与受管正式案例元数据 ----
 for f in c_files:
     text = open(f, encoding="utf-8").read()
     if not re.search(r"(?m)^\*变体\*", text):
         fail(f"案例缺少 *变体* 小节头（变体落点会悬空）: {os.path.basename(f)}")
+    hits_match = re.search(r"(?m)^> 命中次数：(\d+)\s*$", text)
+    if hits_match:
+        hits = int(hits_match.group(1))
+        if not re.search(r"(?m)^> 家族：.+$", text) or not re.search(r"(?m)^> 状态：正式\s*$", text):
+            fail(f"受管正式案例缺少家族或正式状态: {os.path.basename(f)}")
+        if hits < 1:
+            fail(f"正式案例命中次数非法: {os.path.basename(f)}")
+        records = sorted(set(int(n) for n in re.findall(r"（命中 (\d+)/3）", text)))
+        expected = list(range(2, hits + 1))
+        if records != expected:
+            fail(f"正式案例命中记录与次数不符: {os.path.basename(f)} 次数={hits} 记录={records}")
 
-# ---- 5. 草稿编号冲突 ----
+# ---- 5. 草稿编号、计数与草稿数 ----
+d_paths = sorted(glob.glob(os.path.join(DRAFTS, "D-*.md")))
 if os.path.isdir(DRAFTS):
     d_ids = [re.match(r"(D-\d+)", os.path.basename(f)).group(1)
-             for f in glob.glob(os.path.join(DRAFTS, "D-*.md"))
+             for f in d_paths
              if re.match(r"(D-\d+)", os.path.basename(f))]
     dups = {d for d in d_ids if d_ids.count(d) > 1}
     if dups:
         fail(f"草稿编号重复: {sorted(dups)}")
+    for f in d_paths:
+        text = open(f, encoding="utf-8").read()
+        hits_match = re.search(r"(?m)^> 命中次数：(\d+)\s*$", text)
+        if hits_match:
+            hits = int(hits_match.group(1))
+            if not re.search(r"(?m)^> 家族：.+$", text) or not re.search(r"(?m)^> 状态：草稿\s*$", text):
+                fail(f"受管草稿缺少家族或草稿状态: {os.path.basename(f)}")
+            if hits < 1:
+                fail(f"草稿命中次数非法: {os.path.basename(f)}")
+            if hits >= 3:
+                fail(f"草稿命中次数已达到 3 但尚未转正: {os.path.basename(f)}")
+            records = sorted(set(int(n) for n in re.findall(r"（命中 (\d+)/3）", text)))
+            expected = list(range(2, hits + 1))
+            if records != expected:
+                fail(f"草稿命中记录与次数不符: {os.path.basename(f)} 次数={hits} 记录={records}")
+    draft_readme = os.path.join(DRAFTS, "README.md")
+    draft_text = open(draft_readme, encoding="utf-8").read() if os.path.exists(draft_readme) else ""
+    count_match = re.search(r"当前草稿数[：:]\s*(\d+)", draft_text)
+    if not count_match:
+        fail("草稿区 README 缺少当前草稿数")
+    elif int(count_match.group(1)) != len(d_paths):
+        fail(f"草稿数不符: README={count_match.group(1)} 实际={len(d_paths)}")
 
 # ---- 6+7. 协议引用完整性 + D- 引用扫描 ----
 proto_candidates = protocol_args or [

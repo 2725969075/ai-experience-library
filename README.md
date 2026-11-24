@@ -29,14 +29,44 @@ AI 编程助手常见的失败不是“不会做”，而是“做得看起来�
 - 开工读案例索引和操作手册索引，命中后先读详情再定方案。
 - 用反向验证和阴性对照证明关键闸门确实会红。
 - 用 D- 草稿、C- 案例变体和健康行记录事故。
+- 新草稿从 1 次开始，第 2 次仍是草稿，第 3 次自动转正；不足 3 次由人工转正或丢弃。
 - 用项目操作手册保存格式规格、工具路线、脚本和证据等级。
 - 用项目命令块和可选 Stop hook 把规则接到实际触发通道。
 
 不覆盖架构设计、性能优化、成本控制、安全分发或批量内容生成。通用方法论已移到 Skill 外部，另行归档。
 
+## 本轮更新：草稿计数与自动转正
+
+把“同类问题出现几次”从人工记忆变成脚本账目：
+
+| 事件 | 命中次数 | 结果 |
+| --- | ---: | --- |
+| `create` 新建草稿 | 1 | 生成 D- 草稿 |
+| `hit` 第 2 次命中 | 2 | 仍是草稿 |
+| `hit` 第 3 次命中 | 3 | 自动转为 C- 正式案例 |
+
+- 每次 `hit` 必须用 `--note` 写日期和新证据，重复说明不计次。
+- 不足 3 次可人工 `promote` 或 `discard`；旧草稿没有计数时不猜历史。
+- 自动转正同步更新正式详情、索引、撤稿、对账行、健康行、转正链、草稿数和引用；任一步失败都非 0 退出并回滚。
+- 脚本会拦截完全同形状重复、编号复用和半套写入；语义查重仍须由 `--dedup-checked` 确认。
+
 ## 快速开始
 
 ### 1. 安装
+
+**推荐：复制网页链接，让 AI 自动安装**
+
+仓库页面：[https://gitee.com/lucze/ai-dev-gate](https://gitee.com/lucze/ai-dev-gate)
+
+把下面这段直接发给 AI 编程助手：
+
+```text
+请安装 ai-dev-gate：打开 https://gitee.com/lucze/ai-dev-gate 阅读 README，安装到 ~/.qoder/skills/ai-dev-gate。若已存在，先把旧版备份到 skills/ 目录外再同步。装后运行 check_all.py，并告诉我加载方法。不要覆盖案例库，不要改 settings.json 或添加 hook，除非我明确同意。
+```
+
+AI 安装后应给出实际安装路径、`check_all.py` 的真实退出码和解析结果，以及加载方式。`/skills list` 中应只出现一个 `ai-dev-gate`；已有备份不得留在 `skills/` 加载目录下。
+
+**手动安装（备选）**
 
 项目级：
 
@@ -52,7 +82,7 @@ mkdir -p ~/.qoder/skills
 cp -r ai-dev-gate ~/.qoder/skills/ai-dev-gate
 ```
 
-Windows 可将目录复制到 `%USERPROFILE%\.qoder\skills\ai-dev-gate`。
+Windows 可将目录复制到 `%USERPROFILE%\.qoder\skills\ai-dev-gate`。已有旧版时，先把备份移到 `~/.qoder/skill-backups/` 等加载目录外，不要留下两个同名 Skill。
 
 ### 2. 加载
 
@@ -163,21 +193,21 @@ python scripts/wire_install.py --project-root <项目根>
 - 修复实际耗时超过预估两倍；
 - 上下文压缩后无法核对判据和计数。
 
-命中后，停止无依据试错，回案例库查同形状记录。已有条目就在“变体”小节补充新证据；确实没有匹配才新建 D- 草稿。未命中时写“无新坑、不建草稿”，不能为了凑数编事故。
+命中后，停止无依据试错，回案例库查同形状记录。命中草稿就用 `manage_casebook.py hit` 追加变体并加 1；确实没有匹配才准备正文并用 `create` 新建草稿。未命中时写“无新坑、不建草稿”，不能为了凑数编事故。
 
 ### 7. 收尾：三节、三问和账目
 
 准备宣称“已修复 / 验证通过 / 全绿 / 完成”时，汇报必须包含：
 
-- **新坑**：写本轮新踩的坑及 D- 编号或归入的 C- 变体；没有则写“无”。
+- **新坑**：写本轮新踩的坑及 D- 编号、归入的草稿变体或 C- 变体；没有则写“无”。
 - **旧线**：写触碰或差点触碰的红线、案例编号，并说明被什么检查挡住。
 - **资产**：写本轮产出的可复用脚本、断言、SQL 或操作手册，附持久路径。
 
 同时回答三问：
 
 1. 本轮命中事故触发清单了吗？
-2. 命中项已归入既有案例，还是已建立 D- 草稿？
-3. 索引的对账行、健康行和草稿数更新了吗？
+2. 命中项已归入既有变体、建立 D- 草稿，还是已自动/人工转正？
+3. 索引的对账行、健康行、转正链和草稿数更新了吗？
 
 沉淀后运行：
 
@@ -191,7 +221,7 @@ python scripts/check_casebook.py
 
 - **形状层 `cases/`**：保存可跨项目复用的信号、事故、根因、红线和检查动作。同形状只追加既有案例或草稿的变体，不建双编号。
 - **操作层 `playbooks/`**：保存项目专属的格式规格、工具路线、密钥链和已验证脚本；资产必须拷贝到手册目录，不引用临时工作目录。每条结论标【实测】/【推算】/【未决】，推算不能冒充实测。
-- **转正链**：D- 草稿经审查后才能转成 C- 正式案例；转正时同步建详情、写索引、撤草稿、更新对账行、健康行和转正链。草稿不占 C- 编号，丢弃时健康行 Y 不回退。
+- **计数与转正**：新草稿计 1，第 2 次命中仍是草稿，第 3 次自动转正；不足 3 次由人工审查后转正或丢弃。转正同步建详情、写索引、撤草稿、更新对账行、健康行、转正链、草稿数和引用；失败回滚。草稿不占 C- 编号，丢弃时 Y 不回退。
 
 ### 9. 空库创建第一个案例
 
@@ -199,10 +229,10 @@ python scripts/check_casebook.py
 
 1. 等真实触发，不为示例编事故。
 2. 同时读正式索引和草稿区，确认没有同形状条目。
-3. 新建 `cases/_drafts/D-001_短名.md`，写清信号、事故、根因、红线、检查和变体。
-4. 健康行 X、Y 各加 1，并更新草稿数。
-5. 跑 `python scripts/check_casebook.py`，确保退出码为 0。
-6. 由审查方裁决转正或丢弃；转正才分配 C- 编号并进入正式索引。
+3. 准备不含计数元数据的正文，写清信号、事故、根因、红线、检查和 `*变体*`。
+4. 运行 `python scripts/manage_casebook.py create --source <草稿正文> --family <族名> --dedup-checked`；脚本分配 D-001、计数 1，并让 X/Y 各加 1。
+5. 后续同形状命中用 `hit D-001 --note "日期 + 新证据"`；第 2 次保持草稿，第 3 次自动转正。
+6. 不足 3 次时由人工 `promote` 或 `discard`；每次命令都会跑账目校验，失败非 0 退出并回滚。
 
 完整模板和示例见 `assets/casebook_seed/维护规则_结构条款.md` 与 `references/examples.md`。
 
@@ -213,7 +243,8 @@ python scripts/check_casebook.py
 | `check_all.py` | Skill 自身和闸门脚本通过 | 目标项目已经修好 |
 | `check_report_sediment.py` | 报告含三节关键词 | 报告内容和证据为真 |
 | `stop_gate.py` | 缺三节的完成宣称会被机械拦截 | 沉淀动作和验证真伪 |
-| `check_casebook.py` | 账目、编号、断链、孤儿和引用完整 | 案例结论为真 |
+| `check_casebook.py` | 账目、编号、草稿计数、断链、孤儿和引用完整 | 案例结论为真 |
+| `manage_casebook.py` | 建稿、命中计数、自动/人工转正和丢弃按契约执行 | 语义查重和案例内容已经审查 |
 | `check_forbidden_patterns.py` | 未命中已知静默成功禁词 | 不存在其他假绿方式 |
 
 目标项目仍必须运行自己的测试、构建、操作和最终产物检查。
@@ -263,6 +294,7 @@ ai-dev-gate/
 │   └── examples.md
 ├── scripts/
 │   ├── init_casebook.py
+│   ├── manage_casebook.py
 │   ├── check_all.py
 │   ├── check_casebook.py
 │   ├── check_report_sediment.py
@@ -288,6 +320,7 @@ python scripts/check_all.py
 
 - Skill 结构、密钥、绝对路径和异常控制字符检查；
 - 用户案例库账目检查；
+- 草稿计数与自动转正正反向自测；
 - 空库种子 `0 = 0` 账目检查；
 - 报告三节正反例；
 - 静默成功禁词正反例；
@@ -301,6 +334,7 @@ python scripts/check_all.py
 ```bash
 python scripts/check_skill.py
 python scripts/check_casebook.py
+python scripts/manage_casebook.py --selftest
 python scripts/check_report_sediment.py --selftest
 python scripts/check_forbidden_patterns.py --selftest
 python scripts/stop_gate.py --selftest-pipe
@@ -311,10 +345,10 @@ python scripts/wire_install.py --project-root . --dry-run
 
 1. 真实事故命中触发清单。
 2. 读正式索引和草稿区查重。
-3. 同形状归入既有变体；无匹配才新建 D- 草稿。
-4. 按维护规则写信号、事故、根因、红线、检查和变体。
-5. 更新健康行与草稿数，跑 `check_casebook.py`。
-6. 审查方裁决转正或丢弃；转正才占 C- 编号并进正式索引。
+3. 同形状草稿用 `hit --note` 追加变体并加 1；无匹配才用 `create` 新建 D- 草稿并计 1。
+4. 按维护规则写信号、事故、根因、红线、检查和 `*变体*`。
+5. 第 2 次命中仍是草稿；第 3 次由脚本自动分配 C- 编号、写索引、撤草稿并更新账目与转正链。
+6. 不足 3 次由人工 `promote` 或 `discard`；丢弃时 Y 不回退，失败时写操作回滚。
 
 `references/examples.md` 保留从空库创建第一个案例的完整流程。
 

@@ -40,6 +40,7 @@ REQUIRED = [
     "assets/external_case_ids.txt",
     "assets/incident_ledger_template.md",
     "scripts/init_casebook.py",
+    "scripts/manage_casebook.py",
     "scripts/check_casebook.py",
     "scripts/check_report_sediment.py",
     "scripts/check_forbidden_patterns.py",

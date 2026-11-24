@@ -61,9 +61,10 @@ when_to_use: 开工前查案例库和操作手册；完成宣称前做真实验�
 
 1. 逐条过触发清单：调试超两轮、推翻结论、用户报障且首判不成立、验证通过后被推翻、修复耗时超预估两倍。
 2. 汇报必须带“新坑 / 旧线 / 资产”三节。
-3. 命中触发条件时，新坑落到 D- 草稿或既有案例变体；未命中写“无”，禁凑数。
-4. 产出可复用操作知识时，固化到 `playbooks/<项目名>/手册.md` 和 `assets/`，登记手册索引。
-5. 更新索引对账行、健康行和草稿数，运行 `python scripts/check_casebook.py`。
+3. 命中触发条件时，先查正式索引和草稿区；同形状草稿用 `manage_casebook.py hit --note` 累计次数，新形状用 `create` 建草稿并计 1，未命中写“无”，禁凑数。
+4. 草稿第 2 次命中仍为草稿，第 3 次由脚本自动转正；不足 3 次由人工 `promote` 或 `discard`，旧草稿不猜历史次数。
+5. 产出可复用操作知识时，固化到 `playbooks/<项目名>/手册.md` 和 `assets/`，登记手册索引。
+6. 更新索引对账行、健康行、转正链和草稿数，运行 `python scripts/check_casebook.py`。
 
 没有三节，不许说“已修复”；没有真实验证证据，不许说“验证通过”。
 
@@ -82,18 +83,24 @@ when_to_use: 开工前查案例库和操作手册；完成宣称前做真实验�
 
 ## 案例库怎么用
 
-- `cases/`：跨项目可复用的“形状层”案例。
-- `playbooks/`：项目专属的操作手册和脚本资产。
-- 新案例先查索引全文和草稿区；同形状只追加既有案例的“变体”，不建双编号。
-- 没有同形状时才新建 `cases/_drafts/D-xxx_短名.md`。
-- 草稿不进正式索引，转正前不作为规则依据。
+- `cases/`：跨项目可复用的“形状层”案例；`playbooks/`：项目专属操作手册和脚本资产。
+- 新案例先查索引全文和草稿区；同形状草稿用 `hit` 追加变体并加 1，不建双编号。
+- 没有同形状时才用 `create --source <正文> --family <族名> --dedup-checked` 新建草稿，次数从 1 开始。
+- 第 2 次命中仍是草稿，第 3 次由脚本自动转正；不足 3 次由人工 `promote` 或 `discard`。
+- 草稿不进正式索引，转正前不作为规则依据；旧草稿没有计数时不得猜测。
 - 每条案例必须能回答：“它能让 AI 多识别出哪类变体？”答不出就不入库。
-- 索引尾部固定对账行、健康行和转正链；每次增删后跑账目校验。
+- 索引尾部固定对账行、健康行和转正链；每次写操作后跑账目校验。
 
 ## 脚本
 
 ```bash
 python scripts/init_casebook.py
+python scripts/manage_casebook.py create --source <草稿正文> --family <族名> --dedup-checked
+python scripts/manage_casebook.py hit D-xxx --note "日期 + 新变体证据"
+python scripts/manage_casebook.py promote D-xxx --reason "<审查理由>" --dedup-checked
+python scripts/manage_casebook.py discard D-xxx --reason "<丢弃理由>"
+python scripts/manage_casebook.py status
+python scripts/manage_casebook.py --selftest
 python scripts/check_all.py
 python scripts/check_casebook.py
 python scripts/check_report_sediment.py <report.md>
@@ -121,8 +128,8 @@ python scripts/stop_gate.py --selftest-pipe
 收尾再答三问：
 
 1. 本轮命中哪些触发条件？
-2. 命中项是否已落到 D- 草稿、C- 变体或操作手册？
-3. 索引对账行、健康行和草稿数是否已更新？
+2. 命中项是否已落到 D- 草稿、草稿变体、C- 变体或操作手册；是否已自动/人工转正？
+3. 索引对账行、健康行、转正链和草稿数是否已更新？
 
 ## 强制触发通道
 

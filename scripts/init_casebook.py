@@ -94,6 +94,7 @@ def main():
                       if n.startswith("C-") and n.endswith(".md")])
     print(f"已初始化 CASEBOOK: {target}")
     print(f"案例数 {case_count}；空库账目 0 = 0，X=0 / Y=0 / Z=0（新增案例后同步账目）")
+    print("新建草稿: python scripts/manage_casebook.py create --source <草稿正文> --family <族名> --dedup-checked")
     print(f"校验: python {os.path.join('scripts', 'check_casebook.py')}")
     return 0
 

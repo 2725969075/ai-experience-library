@@ -80,31 +80,59 @@ python scripts/check_casebook.py
 
 1. 读 `~/.ai-casebook/00_索引.md` 全文。
 2. 读 `~/.ai-casebook/cases/_drafts/` 下所有草稿。
-3. 命中同形状：只在既有条目或草稿的“变体”小节追加日期和一句话。
-4. 两边都无匹配：新建 `D-001_短名.md`。
+3. 命中草稿：运行 `python scripts/manage_casebook.py hit D-xxx --note "日期 + 新证据"`，不手工改次数。
+4. 两边都无匹配：准备草稿正文，用 `create` 新建。
 
-### 4. 按模板写草稿
+### 4. 准备正文并建稿
 
-模板见 `~/.ai-casebook/维护规则_结构条款.md`，至少包含：
+正文不写家族、命中次数或状态，这些由脚本注入。最小内容：
 
-- 信号：什么现象说明踩了这个坑；
-- 事故：可复现路径和关键数据，已脱敏；
-- 根因：一句话说透；
-- 红线：命令式，≤30 字；
-- 检查：可机械执行的动作；
-- 迁移判据：可选；
-- `*变体*` 小节。
+```markdown
+# 把未验证结果误报为验证通过
 
-条目必须能回答：“它能让 AI 多识别出哪类变体？”答不出就是故事，不是案例。
+**信号**：测试退出码为 0，但没有解析输出，也没有独立期望。
 
-### 5. 更新账目并检查
+**事故**：只记录“命令成功”，随后用户复现了原问题。
 
-- 正式索引不登记 D- 草稿；
-- 健康行 X 和 Y 各加 1；
-- 更新 `_drafts/README.md` 的草稿数；
-- 运行 `python scripts/check_casebook.py`，退出码必须为 0。
+**根因**：把进程退出当成业务结果。
 
-草稿随报告“新坑”节回传，审查方裁决“转正/丢弃”；转正才占 C- 编号并进正式索引。
+**红线**：先解析结果再宣称通过。
+
+**检查**：运行独立断言，核对退出码和解析值；再放入坏值确认检查变红。
+
+*变体*：无
+```
+
+查重确认后运行：
+
+```bash
+python scripts/manage_casebook.py create --source draft-source.md --family "§I 验证" --dedup-checked
+```
+
+空库会生成 `D-001`，命中次数为 1，X/Y 各加 1，草稿数同步更新。
+
+### 5. 后续命中与转正
+
+```bash
+python scripts/manage_casebook.py hit D-001 --note "另一项目只看了退出码"
+python scripts/manage_casebook.py status
+```
+
+- 第 2 次命中后仍是 D- 草稿，次数为 2。
+- 第 3 次命中后自动生成 C- 案例、写索引、撤草稿并更新转正链；Y 不变，Z 加 1。
+- 不足 3 次但审查已通过，可人工转正：
+
+  ```bash
+  python scripts/manage_casebook.py promote D-001 --reason "已复现根因且检查可机械执行" --dedup-checked
+  ```
+
+- 不合格草稿可丢弃，Y 不回退：
+
+  ```bash
+  python scripts/manage_casebook.py discard D-001 --reason "无法复现，证据不足"
+  ```
+
+每次命令都会运行账目校验；失败时非 0 退出并回滚。旧草稿没有计数时不得猜历史次数，只能人工审查处理。
 
 ## 最小完成示例
 
