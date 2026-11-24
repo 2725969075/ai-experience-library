@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""cloud_casebook.py — 案例库 Git 快照备份与显式恢复。"""
+"""cloud_casebook.py — 案例库 Git 快照备份与显式恢复。
+
+安装后必须询问使用者是否启用：choose local 记录纯本地选择，setup 配置
+GitHub/Gitee 专用仓库。status 三态：无选择记录退出 3 / 已选纯本地退出 0 /
+已配置按同步状态输出。未记录选择时 stop_gate 会拦截完成宣称。
+"""
 import argparse
 import contextlib
 import datetime
@@ -181,6 +186,10 @@ def validate_config(config):
         raise CloudError("云端配置版本不受支持")
     if not isinstance(config.get("enabled"), bool):
         raise CloudError("云端配置缺少 enabled 布尔值")
+    if config.get("choice") == "local" and not config.get("repo"):
+        if config["enabled"] is not False:
+            raise CloudError("纯本地选择配置不得启用备份")
+        return config
     provider = config.get("provider")
     repo = config.get("repo")
     if provider == "local":
@@ -523,9 +532,12 @@ def synced_state(state, commit, digest, count, total, restored=False):
 def backup_casebook(casebook, config_file):
     config = load_config(config_file)
     if config is None:
-        print("CLOUD NOT CONFIGURED (local only)")
+        print("CLOUD NO CHOICE RECORDED (local only; 安装后须询问使用者：choose local 或 setup)")
         return {"status": "not_configured", "pending": False}
     if not config["enabled"]:
+        if config.get("choice") == "local" and not config.get("repo"):
+            print("CLOUD LOCAL BY CHOICE (local only)")
+            return {"status": "local_choice", "pending": False}
         print("CLOUD DISABLED (local only)")
         return {"status": "disabled", "pending": False}
     casebook = os.path.abspath(os.path.expanduser(casebook))
@@ -669,6 +681,7 @@ def setup_config(args):
     config = {
         "version": 1,
         "enabled": True,
+        "choice": parsed["provider"],
         "provider": parsed["provider"],
         "repo": repo,
         "branch": branch,
@@ -685,11 +698,28 @@ def setup_config(args):
     return backup_casebook(args.casebook, target)
 
 
+def choose_local(args):
+    target = config_path(args)
+    existing = load_config(target)
+    if existing and existing.get("repo"):
+        raise CloudError("已有仓库配置；停用请用 disable，choose local 只用于记录纯本地选择")
+    config = {
+        "version": 1,
+        "enabled": False,
+        "choice": "local",
+        "created_at": (existing or {}).get("created_at", utc_now()),
+        "updated_at": utc_now(),
+    }
+    save_config(target, config)
+    print("CLOUD LOCAL BY CHOICE（已记录使用者选择：纯本地，不上传）")
+    return config
+
+
 def disable_config(args):
     target = config_path(args)
     config = load_config(target)
     if config is None:
-        print("CLOUD NOT CONFIGURED")
+        print("CLOUD NO CHOICE RECORDED（记录纯本地选择请用 choose local）")
         return {"status": "not_configured"}
     config["enabled"] = False
     config["updated_at"] = utc_now()
@@ -702,23 +732,26 @@ def show_status(args):
     target = config_path(args)
     config = load_config(target)
     if config is None:
-        print("CLOUD NOT CONFIGURED (local only)")
-        return {"status": "not_configured"}
+        print("CLOUD NO CHOICE RECORDED（安装后必须询问使用者：choose local 或 setup）")
+        return 3
+    if config.get("choice") == "local" and not config.get("repo"):
+        print("CLOUD LOCAL BY CHOICE（使用者已选纯本地，不上传）")
+        return 0
     print(f"CLOUD enabled={str(config['enabled']).lower()} provider={config['provider']} repo={config['repo']} branch={config['branch']} subdir={config['subdir'] or '<root>'} visibility={config['visibility']}")
     state = load_state(state_path(target))
     if not config["enabled"]:
         print("STATE disabled")
-        return state
+        return 0
     casebook = Path(os.path.abspath(os.path.expanduser(args.casebook)))
     if not casebook.is_dir():
         print("STATE local-casebook-missing")
-        return state
+        return 0
     digest, count, total = snapshot_digest(casebook)
     pending = state.get("pending", True) or state.get("manifest_hash") != digest
     print(f"STATE status={state.get('status', 'unknown')} pending={str(pending).lower()} files={count} bytes={total} commit={state.get('last_commit', '<none>')} last_success={state.get('last_success_at', '<none>')}")
     if state.get("last_error"):
         print("LAST ERROR " + compact_error(state["last_error"]))
-    return state
+    return 0
 
 
 def make_test_config(remote, branch, subdir=""):
@@ -774,7 +807,7 @@ def seed_remote(remote, branch, files):
 
 def selftest():
     passed = 0
-    total = 19
+    total = 25
 
     def check(condition, label):
         nonlocal passed
@@ -947,6 +980,34 @@ def selftest():
               and "LOCAL" in hit.stdout and "CLOUD" in hit.stdout,
               "云端失败返回 2 且本地命中已保留")
 
+        absent_config = root / "absent" / "cloud.json"
+        check(show_status(build_parser().parse_args(
+            ["status", "--config", str(absent_config), "--casebook", str(casebook)])) == 3,
+            "无选择记录 status 退出 3")
+        choice_config = root / "choice" / "cloud.json"
+        choose_local(build_parser().parse_args(
+            ["choose", "local", "--config", str(choice_config), "--casebook", str(casebook)]))
+        recorded = load_config(choice_config)
+        check(recorded.get("choice") == "local" and recorded["enabled"] is False,
+            "choose local 写入使用者纯本地选择")
+        check(show_status(build_parser().parse_args(
+            ["status", "--config", str(choice_config), "--casebook", str(casebook)])) == 0,
+            "choose 后 status 退出 0")
+        try:
+            choose_local(build_parser().parse_args(
+                ["choose", "local", "--config", str(config_file), "--casebook", str(casebook)]))
+            raise AssertionError("choose 覆盖了已有仓库配置")
+        except CloudError:
+            check(True, "choose 拒绝覆盖已有仓库配置")
+        legacy_config = root / "legacy" / "cloud.json"
+        save_config(legacy_config, make_test_config(remote, branch))
+        check(show_status(build_parser().parse_args(
+            ["status", "--config", str(legacy_config), "--casebook", str(casebook)])) == 0,
+            "旧配置无 choice 字段仍视为已记录")
+        unconfigured = backup_casebook(str(casebook), str(root / "absent2" / "cloud.json"))
+        check(unconfigured["status"] == "not_configured",
+            "未配置 backup 仍本地放行不报错")
+
     print(f"RESULT: {passed}/{total} PASS")
     return 0 if passed == total else 1
 
@@ -969,8 +1030,12 @@ def build_parser():
     setup_parser.add_argument("--confirm-private", action="store_true")
     setup_parser.add_argument("--allow-public", action="store_true")
 
-    status = subparsers.add_parser("status", help="查看本地同步状态，不访问网络")
+    status = subparsers.add_parser("status", help="查看本地同步状态，不访问网络；未记录选择退出 3")
     add_base(status)
+
+    choose = subparsers.add_parser("choose", help="记录使用者的选择：local=明确不启用云端备份")
+    add_base(choose)
+    choose.add_argument("choice", choices=("local",), help="启用 GitHub/Gitee 请走 setup 并提供仓库链接")
 
     backup = subparsers.add_parser("backup", help="立即备份并核对远端")
     add_base(backup)
@@ -1000,7 +1065,9 @@ def main():
         if args.command == "setup":
             setup_config(args)
         elif args.command == "status":
-            show_status(args)
+            return show_status(args)
+        elif args.command == "choose":
+            choose_local(args)
         elif args.command == "backup":
             backup_casebook(args.casebook, config_path(args))
         elif args.command == "restore":

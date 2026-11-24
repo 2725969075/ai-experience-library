@@ -102,6 +102,7 @@ python scripts/manage_casebook.py promote D-xxx --reason "<审查理由>" --dedu
 python scripts/manage_casebook.py discard D-xxx --reason "<丢弃理由>"
 python scripts/manage_casebook.py status
 python scripts/manage_casebook.py --selftest
+python scripts/cloud_casebook.py choose local
 python scripts/cloud_casebook.py setup --repo <GitHub/Gitee链接> --confirm-private
 python scripts/cloud_casebook.py status
 python scripts/cloud_casebook.py backup
@@ -139,7 +140,8 @@ python scripts/stop_gate.py --selftest-pipe
 
 ## 云端备份（可选）
 
-- 安装方必须询问用户是否启用；未明确选择时保持纯本地，不自动上传。
+- 安装方必须向使用者提供选项（不启用/GitHub/Gitee）并记录选择：不启用运行 `cloud_casebook.py choose local`，启用走 `setup`。未记录选择时 Stop hook 会拦截完成宣称；不得代替使用者选择，未明确选择不得上传。
+- `status` 三态：无选择记录退出 3；已选纯本地退出 0；已配置按同步状态输出。
 - 启用时只接受用户提供的 GitHub/Gitee 专用仓库，默认私有分支 `ai-dev-gate-casebook`；复用已有仓库时用独立子目录。
 - 使用系统 Git 凭据管理器或 SSH Agent，不索取、不保存、不把令牌写进仓库链接、配置或日志。
 - 上传前检查整个案例库（含手册和资产）的密钥、个人信息和机器绝对路径；发现问题即阻止上传，不自动改写内容。
@@ -152,11 +154,11 @@ Skill 被安装不等于规则会自动执行。按强度接线：
 
 1. 项目 `AGENTS.md` 写入开工查库和收尾闸门。
 2. 用户级记忆写入同样的动作口令。
-3. 可选 Stop hook 在完成宣称缺三节时阻止停止。
+3. 可选 Stop hook 在完成宣称缺三节或未记录云端备份选择时阻止停止。
 
 运行 `python scripts/wire_install.py --project-root <项目根>` 写入项目命令块；只有使用者明确同意后才可加 `--with-hooks` 修改 `settings.json`。
 
-Stop hook 只检查三节关键词是否存在，不证明案例内容或验证证据为真；实质验收仍靠真实证据和 `check_casebook.py`。
+Stop hook 只检查三节关键词和云端选择记录是否存在，不证明案例内容、验证证据或询问本身为真；实质验收仍靠真实证据和 `check_casebook.py`。
 
 ## 参考
 

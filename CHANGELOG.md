@@ -1,5 +1,14 @@
 # Changelog
 
+## 未发布选择闸门版 — 2026-11-24
+
+- 修复「必须询问云端备份」只有 prose 没有机械兜底的漏洞：安装方跳过询问、只在收尾附注状态时，没有任何检查会变红。
+- `cloud_casebook.py` 新增 `choose local`：把使用者「纯本地」选择写入 `cloud.json`（choice=local）；`setup` 同步记录 choice=平台；`validate_config` 接受无仓库的纯本地选择形态。
+- `status` 三态：无选择记录输出 `CLOUD NO CHOICE RECORDED` 并退出 3；已选纯本地退出 0；已配置按同步状态输出。未配置 `backup` 仍本地放行（退出 0），措辞区分无选择与已选纯本地。
+- `stop_gate.py` 增加选择闸门：完成宣称且本机无选择记录时退出 2 拦截，提醒向使用者提供选项并用 choose/setup 记录，不得代替选择；记录后不再拦截。支持 `AI_DEV_GATE_CONFIG` 环境变量隔离自测。
+- SKILL、协议 3.8/4.1/4.2、启动词（20 条）、接线命令块（9 条）、README 安装提示词/云端节/工具边界、贡献指南同步；安装后汇报要求选择已记录。
+- 验证：云端自测 25/25 PASS（新增无选择退出 3、choose 记录、choose 后退出 0、拒绝覆盖仓库配置、旧配置兼容、未配置放行）；stop_gate 自测 9/9、管道自测 4/4 PASS（含带三节无选择拦截、GBK 环境）。
+
 ## 未发布云端备份版 — 2026-11-24
 
 - 新增 `scripts/cloud_casebook.py`：支持 GitHub/Gitee 专用仓库配置、快照备份、状态查询、显式恢复和停用；配置与状态外置，不保存访问令牌。

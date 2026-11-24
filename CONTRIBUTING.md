@@ -61,7 +61,7 @@ python scripts/manage_casebook.py create --source <草稿正文> --family <族�
 
 ## 三、云端备份
 
-- 安装方必须询问用户是否启用；未明确选择不得上传。
+- 安装方必须向使用者提供选项（不启用/GitHub/Gitee）并记录选择：不启用运行 `choose local`，启用走 `setup`；未明确选择不得上传，不得代替使用者选择。
 - 只连接用户提供的 GitHub/Gitee 专用仓库，默认私有分支或独立子目录；不索取或保存令牌。
 - 上传前运行隐私检查，覆盖案例、手册和资产；发现问题即修复内容后重试，不绕过检查。
 - 受管写命令会自动备份；直接改手册或资产后运行 `python scripts/cloud_casebook.py backup`。

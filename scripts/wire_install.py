@@ -52,7 +52,8 @@ BLOCK = BEGIN + """
 5. 汇报带三节：新坑（D- 编号或“无”）/ 旧线（红线或 C- 编号，差点违反还是被挡住）/ 资产（脚本、断言或手册路径），并回答三问。
 6. 跑 `python ~/.qoder/skills/ai-dev-gate/scripts/check_casebook.py`（项目级安装则用项目内路径），核对索引对账行、健康行、转正链和草稿数；退出码必须为 0。
 7. 若已启用云端备份，直接修改 `playbooks/` 或 `assets/` 后运行 `python ~/.qoder/skills/ai-dev-gate/scripts/cloud_casebook.py backup`（项目级安装则用项目内路径）；受管写命令会自动触发。出现 `CLOUD BACKUP PENDING` 或退出码 2 时，只报告“本地已写入、云端待备份”。
-8. 会话经历过上下文压缩时：先重读 skill 启动词与 `~/.ai-casebook/00_索引.md`，判据计数无法核对按命中处理。
+8. 安装/更新 ai-dev-gate 后必须向使用者提供云端备份选项（不启用/GitHub/Gitee）并记录选择：不启用运行 `python ~/.qoder/skills/ai-dev-gate/scripts/cloud_casebook.py choose local`，启用由使用者提供专用私有仓库链接后运行 setup；不得代替使用者选择。未记录选择时 Stop hook 会拦截完成宣称。
+9. 会话经历过上下文压缩时：先重读 skill 启动词与 `~/.ai-casebook/00_索引.md`，判据计数无法核对按命中处理。
 
 依据：skill 安装不等于自动执行（平台只注入名称+描述）；本块是项目内保证注入的触发通道，读侧（开工查库+查手册）与写侧（收尾沉淀+操作知识固化）都接。
 """ + END

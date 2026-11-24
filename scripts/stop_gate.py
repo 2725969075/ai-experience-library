@@ -4,15 +4,20 @@
 
 由 settings.json 的 hooks.Stop 调用，stdin 收事件 JSON。
 最后一条助手消息含完成宣称（已修复/验证通过/全绿/修复完成）却缺
-「新坑/旧线/资产」三节时：退出码 2 阻止停止，stderr 注入提醒让 AI 补收尾。
+「新坑/旧线/资产」三节，或本机尚未记录案例库云端备份选择时：
+退出码 2 阻止停止，stderr 注入提醒让 AI 补收尾。
 stop_hook_active=true 时直接放行，防无限循环。
 
 只验骨架不验真伪；纯问答/无宣称的停止一律放行。
+选择记录读 ~/.ai-dev-gate/cloud.json（AI_DEV_GATE_CONFIG 环境变量可隔离自测）；
+choose local 或 setup 任一记录后，选择闸门不再拦截。
 自测：python scripts/stop_gate.py --selftest
 """
 import json
+import os
 import subprocess
 import sys
+import tempfile
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -21,42 +26,70 @@ if hasattr(sys.stderr, "reconfigure"):
 
 CLAIM_WORDS = ("已修复", "验证通过", "测试全绿", "全绿", "修复完成", "修改完成")
 SECTIONS = ("新坑", "旧线", "资产")
+DEFAULT_CONFIG = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "cloud.json")
+SECTION_REMINDER = (
+    "检测到完成宣称，但汇报缺少三节中的 {missing}。"
+    "请先调用 ai-dev-gate 完成收尾：补真实命令、退出码和解析结果；"
+    "逐条过触发清单；新草稿用 manage_casebook.py create 计 1，后续命中用 hit 计次，"
+    "第 3 次自动转正，不足 3 次人工 promote/discard；未命中写“无新坑、不建草稿”；"
+    "汇报补齐「新坑/旧线/资产」三节并答三问；跑 check_casebook.py 核对账目。"
+)
+CHOICE_REMINDER = (
+    "本机尚未记录案例库云端备份选择：必须向使用者提供选项（不启用/GitHub/Gitee），"
+    "不启用运行 cloud_casebook.py choose local，启用由使用者提供专用私有仓库链接后运行 setup；"
+    "不得代替使用者选择。"
+)
 
 
-def evaluate(payload):
-    """返回 (exit_code, stderr_text)。"""
+def choice_recorded():
+    path = os.environ.get("AI_DEV_GATE_CONFIG") or DEFAULT_CONFIG
+    try:
+        with open(path, encoding="utf-8") as handle:
+            config = json.load(handle)
+    except (OSError, ValueError):
+        return False
+    if not isinstance(config, dict):
+        return False
+    return bool(config.get("repo")) or config.get("choice") in ("local", "github", "gitee")
+
+
+def evaluate(payload, choice=None):
+    """返回 (exit_code, stderr_text)。choice=None 时读本机选择记录。"""
     if payload.get("stop_hook_active"):
         return 0, ""
     msg = payload.get("last_assistant_message") or ""
     if not any(w in msg for w in CLAIM_WORDS):
         return 0, ""
+    if choice is None:
+        choice = choice_recorded()
     missing = [s for s in SECTIONS if s not in msg]
-    if not missing:
+    if not missing and choice:
         return 0, ""
-    text = (
-        "ai-dev-gate 收尾闸门拦截：检测到完成宣称，但汇报缺少三节中的 "
-        + "、".join(missing)
-        + "。请先调用 ai-dev-gate 完成收尾：补真实命令、退出码和解析结果；"
-        "逐条过触发清单；新草稿用 manage_casebook.py create 计 1，后续命中用 hit 计次，"
-        "第 3 次自动转正，不足 3 次人工 promote/discard；未命中写“无新坑、不建草稿”；"
-        "汇报补齐「新坑/旧线/资产」三节并答三问；跑 check_casebook.py 核对账目。完成后再结束。"
-    )
-    return 2, text
+    parts = []
+    if missing:
+        parts.append(SECTION_REMINDER.format(missing="、".join(missing)))
+    if not choice:
+        parts.append(CHOICE_REMINDER)
+    return 2, "ai-dev-gate 收尾闸门拦截：" + " ".join(parts) + " 完成后再结束。"
 
 
 def selftest():
+    full = "已修复。新坑：无 旧线：C-029 资产：scripts/x.py"
     cases = [
-        ("宣称缺三节→拦截", {"last_assistant_message": "已修复，闸门绿。"}, 2),
-        ("宣称带三节→放行", {"last_assistant_message": "已修复。新坑：无 旧线：C-029 资产：scripts/x.py"}, 0),
-        ("无宣称→放行", {"last_assistant_message": "这个函数的作用是排序。"}, 0),
-        ("stop_hook_active→放行防循环", {"stop_hook_active": True, "last_assistant_message": "已修复。"}, 0),
-        ("空消息→放行", {}, 0),
-        ("缺部分节→拦截并点名", {"last_assistant_message": "验证通过。新坑：无"}, 2),
+        ("宣称缺三节→拦截", {"last_assistant_message": "已修复，闸门绿。"}, True, 2, "资产"),
+        ("宣称带三节→放行", {"last_assistant_message": full}, True, 0, None),
+        ("无宣称→放行", {"last_assistant_message": "这个函数的作用是排序。"}, True, 0, None),
+        ("stop_hook_active→放行防循环", {"stop_hook_active": True, "last_assistant_message": "已修复。"}, False, 0, None),
+        ("空消息→放行", {}, False, 0, None),
+        ("缺部分节→拦截并点名", {"last_assistant_message": "验证通过。新坑：无"}, True, 2, "旧线"),
+        ("带三节但无选择记录→拦截", {"last_assistant_message": full}, False, 2, "云端备份选择"),
+        ("无宣称且无选择→放行", {"last_assistant_message": "这个函数的作用是排序。"}, False, 0, None),
+        ("缺三节且无选择→双问题拦截", {"last_assistant_message": "已修复，闸门绿。"}, False, 2, "云端备份选择"),
     ]
     failed = 0
-    for name, payload, want in cases:
-        code, text = evaluate(payload)
-        good = code == want and (want != 2 or "资产" in text or "旧线" in text)
+    for name, payload, choice, want, needle in cases:
+        code, text = evaluate(payload, choice=choice)
+        good = code == want and (needle is None or needle in text)
         print(("PASS " if good else "FAIL ") + name + f" (exit={code})")
         if not good:
             failed += 1
@@ -69,22 +102,29 @@ def selftest():
 
 def selftest_pipe():
     """子进程走真实 stdin 管道；强制关 UTF-8 模式，复现 Windows GBK 默认解码。"""
-    import os
-    env = dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING="")
-    cases = [
-        ("管道·宣称缺节→exit2", {"last_assistant_message": "已修复，全部通过。"}, 2),
-        ("管道·带三节→exit0", {"last_assistant_message": "已修复。新坑：无 旧线：C-029 资产：a.py"}, 0),
-        ("管道·防循环→exit0", {"stop_hook_active": True, "last_assistant_message": "已修复。"}, 0),
-    ]
-    failed = 0
-    for name, payload, want in cases:
-        r = subprocess.run([sys.executable, os.path.abspath(__file__)],
-                           input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                           capture_output=True, env=env)
-        good = r.returncode == want and (want != 2 or "新坑".encode("utf-8") in r.stderr)
-        print(("PASS " if good else "FAIL ") + name + f" (exit={r.returncode})")
-        if not good:
-            failed += 1
+    env_base = dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING="")
+    full = "已修复。新坑：无 旧线：C-029 资产：a.py"
+    with tempfile.TemporaryDirectory(prefix="stop-gate-selftest-") as temp:
+        recorded = os.path.join(temp, "recorded.json")
+        with open(recorded, "w", encoding="utf-8") as handle:
+            json.dump({"version": 1, "enabled": False, "choice": "local"}, handle)
+        absent = os.path.join(temp, "absent.json")
+        cases = [
+            ("管道·宣称缺节→exit2", {"last_assistant_message": "已修复，全部通过。"}, recorded, 2, "新坑"),
+            ("管道·带三节→exit0", {"last_assistant_message": full}, recorded, 0, None),
+            ("管道·防循环→exit0", {"stop_hook_active": True, "last_assistant_message": "已修复。"}, absent, 0, None),
+            ("管道·带三节无选择→exit2", {"last_assistant_message": full}, absent, 2, "云端备份选择"),
+        ]
+        failed = 0
+        for name, payload, config, want, needle in cases:
+            env = dict(env_base, AI_DEV_GATE_CONFIG=config)
+            r = subprocess.run([sys.executable, os.path.abspath(__file__)],
+                               input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                               capture_output=True, env=env)
+            good = r.returncode == want and (needle is None or needle.encode("utf-8") in r.stderr)
+            print(("PASS " if good else "FAIL ") + name + f" (exit={r.returncode})")
+            if not good:
+                failed += 1
     if failed:
         print(f"\n{failed} 项失败")
         return 1
