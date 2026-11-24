@@ -61,10 +61,10 @@ AI 编程助手常见的失败不是“不会做”，而是“做得看起来�
 把下面这段直接发给 AI 编程助手：
 
 ```text
-请安装 ai-dev-gate：打开 https://gitee.com/lucze/ai-dev-gate 阅读 README，安装到 ~/.qoder/skills/ai-dev-gate。若已存在，先把旧版备份到 skills/ 目录外再同步。装后运行 check_all.py，并告诉我加载方法。不要覆盖案例库，不要改 settings.json 或添加 hook，除非我明确同意。
+请安装 ai-dev-gate：打开 https://gitee.com/lucze/ai-dev-gate 阅读 README，装到 ~/.qoder/skills/ai-dev-gate；旧版先移到 skills/ 外。装后问我是否启用案例库云端备份（不启用/GitHub/Gitee）；启用则请我提供专用私有仓库链接，用系统 Git 凭据，不索取令牌。不要覆盖案例库，不要改 settings.json 或添加 hook，除非我明确同意。运行 check_all.py 后告诉我加载方法。
 ```
 
-AI 安装后应给出实际安装路径、`check_all.py` 的真实退出码和解析结果，以及加载方式。`/skills list` 中应只出现一个 `ai-dev-gate`；已有备份不得留在 `skills/` 加载目录下。
+AI 安装后应给出实际安装路径、云端备份选择结果、`check_all.py` 的真实退出码和解析结果，以及加载方式。`/skills list` 中应只出现一个 `ai-dev-gate`；已有备份不得留在 `skills/` 加载目录下。
 
 **手动安装（备选）**
 
@@ -98,7 +98,29 @@ python scripts/init_casebook.py
 
 新库从 `0 = 0`、`X=0 / Y=0 / Z=0` 开始，空库健康。
 
-### 4. 接线
+### 4. 云端备份（可选）
+
+安装方必须先询问用户是否启用；未明确选择时保持纯本地。启用后由用户自行创建 GitHub/Gitee 专用私有仓库，并提供仓库链接。
+
+```bash
+python scripts/cloud_casebook.py setup --repo <仓库链接> --provider github --confirm-private
+python scripts/cloud_casebook.py status
+python scripts/cloud_casebook.py backup
+python scripts/cloud_casebook.py restore --dry-run
+python scripts/cloud_casebook.py restore --yes
+python scripts/cloud_casebook.py disable
+```
+
+- 默认使用独立分支 `ai-dev-gate-casebook`；复用已有仓库时加 `--subdir casebook`，不会覆盖仓库其他目录。
+- HTTPS 使用系统 Git 凭据管理器，SSH 使用 SSH Agent；不要把令牌贴进聊天、仓库链接、配置或日志。
+- `setup` 会保存配置并尝试首次备份；远端已有不同案例库时停止覆盖，改用 `restore --dry-run` 查看恢复计划。
+- `create / hit / promote / discard` 在本地写入和账目校验成功后自动备份；直接改 `playbooks/` 或 `assets/` 后运行 `backup`。
+- 本地成功但云端失败时返回退出码 2，并输出 `LOCAL WRITE PASS; CLOUD BACKUP PENDING`；本地数据保留，下次备份重试。
+- 上传前检查整个案例库的密钥、个人信息和机器绝对路径；发现问题即列出文件并阻止上传，不自动改写内容。
+- 配置在 `~/.ai-dev-gate/cloud.json`，状态在同目录 `state.json`，均不进入案例库或云端仓库。
+- 恢复会先克隆并校验远端快照；目标已有案例库时，先整体移到 `<原目录>.backup-<时间戳>`，明确加 `--yes` 后才替换。
+
+### 5. 接线
 
 安装只把 Skill 名称和描述注入上下文，不等于规则会自动执行：
 
@@ -108,7 +130,7 @@ python scripts/wire_install.py --project-root <项目根>
 
 默认只幂等更新项目 `AGENTS.md` 的开工查库和收尾闸门命令块。只有使用者明确同意后，才可加 `--with-hooks` 修改 `settings.json`。
 
-### 5. 使用
+### 6. 使用
 
 - 开工前调用 `/ai-dev-gate`，先查案例库和操作手册。
 - 准备说“已修复 / 验证通过 / 全绿 / 完成”时，再次调用。
@@ -120,8 +142,9 @@ python scripts/wire_install.py --project-root <项目根>
 
 1. 安装并加载 Skill。
 2. 运行 `python scripts/init_casebook.py` 初始化案例库；已有目录不要覆盖。
-3. 运行 `python scripts/wire_install.py --project-root <项目根>`，把开工查库和收尾闸门写入项目 `AGENTS.md`。
-4. 只有使用者明确同意后，才用 `--with-hooks` 增加 Stop hook 机械兜底。
+3. 询问是否启用云端备份；启用则配置用户提供的 GitHub/Gitee 专用私有仓库并完成首次备份，未选择则保持纯本地。
+4. 运行 `python scripts/wire_install.py --project-root <项目根>`，把开工查库和收尾闸门写入项目 `AGENTS.md`。
+5. 只有使用者明确同意后，才用 `--with-hooks` 增加 Stop hook 机械兜底。
 
 安装、接线和加载都完成后，才谈得上规则会在实际会话中触发。
 
@@ -139,7 +162,7 @@ python scripts/wire_install.py --project-root <项目根>
 修改目标代码，并真跑目标操作
   ↓
 解析输出 + 反向验证 + 产物检查 + 环境与进程收尾
-  ├─ 通过 → 三节汇报 + 事故沉淀 + 账目检查 → 完成
+  ├─ 通过 → 三节汇报 + 事故沉淀 + 账目检查 + 云端备份状态 → 完成
   └─ 失败/结论被推翻 → 回案例库排障 → 修正判据或方案 → 重新真跑
 ```
 
@@ -245,6 +268,7 @@ python scripts/check_casebook.py
 | `stop_gate.py` | 缺三节的完成宣称会被机械拦截 | 沉淀动作和验证真伪 |
 | `check_casebook.py` | 账目、编号、草稿计数、断链、孤儿和引用完整 | 案例结论为真 |
 | `manage_casebook.py` | 建稿、命中计数、自动/人工转正和丢弃按契约执行 | 语义查重和案例内容已经审查 |
+| `cloud_casebook.py` | 快照提交、远端核对、待备份状态和显式恢复 | 仓库确实私有、凭据安全或案例内容已经审查 |
 | `check_forbidden_patterns.py` | 未命中已知静默成功禁词 | 不存在其他假绿方式 |
 
 目标项目仍必须运行自己的测试、构建、操作和最终产物检查。
@@ -295,6 +319,7 @@ ai-dev-gate/
 ├── scripts/
 │   ├── init_casebook.py
 │   ├── manage_casebook.py
+│   ├── cloud_casebook.py
 │   ├── check_all.py
 │   ├── check_casebook.py
 │   ├── check_report_sediment.py
@@ -321,6 +346,7 @@ python scripts/check_all.py
 - Skill 结构、密钥、绝对路径和异常控制字符检查；
 - 用户案例库账目检查；
 - 草稿计数与自动转正正反向自测；
+- 云端快照备份与恢复自测（只用临时裸仓库，不访问真实账号）；
 - 空库种子 `0 = 0` 账目检查；
 - 报告三节正反例；
 - 静默成功禁词正反例；
@@ -335,6 +361,7 @@ python scripts/check_all.py
 python scripts/check_skill.py
 python scripts/check_casebook.py
 python scripts/manage_casebook.py --selftest
+python scripts/cloud_casebook.py --selftest
 python scripts/check_report_sediment.py --selftest
 python scripts/check_forbidden_patterns.py --selftest
 python scripts/stop_gate.py --selftest-pipe
@@ -367,10 +394,12 @@ python scripts/wire_install.py --project-root . --dry-run
 - 不保证代码绝对正确，只保证验证过程可复查。
 - Stop hook 只验三节关键词，不验内容真伪。
 - 未安装、未接线或未加载的会话没有机械拦截。
+- 云端备份需要 Git 和可用凭据；第一版没有文件监听器，直接改手册或资产后必须显式运行 `backup`。
+- 第一版不做多设备自动三方合并；远端与本地同时变化时停止并报告冲突，绝不强推。
 
 ## 案例来源与隐私
 
-案例保留形状、根因和检查动作，不保留客户身份数据。入库前移除真实姓名、账号、订单号、表名、内部地址、密钥和机器绝对路径。
+案例保留形状、根因和检查动作，不保留客户身份数据。入库前移除真实姓名、账号、订单号、表名、内部地址、密钥和机器绝对路径。云端备份会扫描整个案例库（含手册和资产）；隐私检查失败时阻止上传并列出文件，不会自动脱敏或改写证据。仓库默认私有，但是否私有由用户确认，脚本不把该确认当成平台事实。
 
 ## 维护与许可
 

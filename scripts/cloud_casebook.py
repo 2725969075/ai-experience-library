@@ -1,0 +1,1020 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""cloud_casebook.py — 案例库 Git 快照备份与显式恢复。"""
+import argparse
+import contextlib
+import datetime
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path, PurePosixPath
+
+from check_skill import ABS_PATH_PATTERNS, SECRET_PATTERNS, TEXT_EXT
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+CHECK_SCRIPT = os.path.join(HERE, "check_casebook.py")
+MANAGE_SCRIPT = os.path.join(HERE, "manage_casebook.py")
+DEFAULT_CASEBOOK = str(Path.home() / ".ai-casebook")
+DEFAULT_CONFIG = str(Path.home() / ".ai-dev-gate" / "cloud.json")
+MARKER_NAME = ".ai-dev-gate-backup.json"
+MARKER_FORMAT = "ai-dev-gate-casebook-v1"
+DEFAULT_BRANCH = "ai-dev-gate-casebook"
+GIT_TIMEOUT = 20
+EXCLUDED_DIRS = {".git", "__pycache__"}
+EXCLUDED_FILES = {".DS_Store", "Thumbs.db", "desktop.ini"}
+SENSITIVE_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
+SENSITIVE_NAMES = {"id_rsa", "id_ed25519", "credentials.json"}
+EXTRA_PRIVACY_PATTERNS = [
+    ("mobile-phone", re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")),
+    ("email", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")),
+    ("private-ip", re.compile(r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b")),
+]
+
+
+class CloudError(Exception):
+    pass
+
+
+class ConflictError(CloudError):
+    pass
+
+
+class ConfirmationError(CloudError):
+    pass
+
+
+def utc_now():
+    return datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def compact_error(text):
+    text = re.sub(r"https?://[^\s/@]+:[^\s/@]+@", "https://<redacted>@", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text[:1200]
+
+
+def atomic_json(path, data):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + ".tmp")
+    with open(temp, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(data, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temp, path)
+    try:
+        os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+    except OSError:
+        pass
+
+
+def git_executable():
+    executable = shutil.which("git")
+    if not executable:
+        raise CloudError("未找到 git；请先安装 Git 再启用云端备份")
+    return executable
+
+
+def run_git(arguments, cwd=None, timeout=GIT_TIMEOUT, allowed=(0,)):
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GCM_INTERACTIVE"] = "Never"
+    env["LC_ALL"] = "C"
+    try:
+        result = subprocess.run(
+            [git_executable()] + list(arguments), cwd=cwd,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace", env=env, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise CloudError(f"git {arguments[0]} 超时（{timeout} 秒）")
+    except OSError as error:
+        raise CloudError(f"git {arguments[0]} 无法启动：{error}")
+    if result.returncode not in allowed:
+        output = compact_error(result.stdout or f"exit {result.returncode}")
+        raise CloudError(f"git {arguments[0]} 失败：{output}")
+    return result
+
+
+def validate_repo_url(repo, provider="auto"):
+    if not isinstance(repo, str) or not repo.strip():
+        raise CloudError("仓库链接不能为空")
+    repo = repo.strip()
+    if re.search(r"\s", repo) or "@" in repo.split("://", 1)[-1].split("/", 1)[0]:
+        if not re.match(r"^(?:git@|ssh://git@)", repo):
+            raise CloudError("仓库链接不能内嵌账号或凭据")
+    host = None
+    path = None
+    if repo.startswith("https://"):
+        from urllib.parse import urlsplit
+        parsed = urlsplit(repo)
+        host = parsed.hostname
+        path = parsed.path
+        if parsed.username or parsed.password or parsed.port or parsed.query or parsed.fragment:
+            raise CloudError("仓库链接不能内嵌凭据、端口、查询参数或片段")
+    elif repo.startswith("git@"):
+        match = re.fullmatch(r"git@([^:]+):(.+)", repo)
+        if not match:
+            raise CloudError("SSH 仓库链接格式不正确")
+        host, path = match.groups()
+    elif repo.startswith("ssh://git@"):
+        from urllib.parse import urlsplit
+        parsed = urlsplit(repo)
+        host = parsed.hostname
+        path = parsed.path
+        if parsed.username != "git" or parsed.password or parsed.port or parsed.query or parsed.fragment:
+            raise CloudError("SSH 仓库链接格式不正确")
+    else:
+        raise CloudError("只接受 github.com 或 gitee.com 的 HTTPS/SSH 仓库链接")
+    path = "/" + (path or "").lstrip("/")
+    host = (host or "").lower()
+    expected = {"github.com": "github", "gitee.com": "gitee"}.get(host)
+    if not expected:
+        raise CloudError("只接受 github.com 或 gitee.com 仓库")
+    if provider not in ("auto", expected):
+        raise CloudError(f"仓库平台与 --provider 不一致：链接属于 {expected}")
+    match = re.fullmatch(r"/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?", path or "")
+    if not match:
+        raise CloudError("仓库链接应形如 https://github.com/所有者/仓库名")
+    owner, name = match.groups()
+    if owner in (".", "..") or name in (".", ".."):
+        raise CloudError("仓库所有者和名称不合法")
+    return {"provider": expected, "host": host, "owner": owner, "name": name, "repo": repo}
+
+
+def validate_branch(branch):
+    if not isinstance(branch, str) or not branch or branch.startswith("-"):
+        raise CloudError("分支名不能为空或以 '-' 开头")
+    if any(part in ("", ".", "..") for part in branch.split("/")):
+        raise CloudError("分支名包含空段、'.' 或 '..'")
+    if branch.endswith((".", "/", ".lock")) or "@{" in branch or any(ord(ch) < 32 for ch in branch):
+        raise CloudError("分支名不合法")
+    if not re.fullmatch(r"[A-Za-z0-9._/-]+", branch):
+        raise CloudError("分支名包含不合法字符")
+    return branch
+
+
+def validate_subdir(subdir):
+    if subdir in (None, ""):
+        return ""
+    if not isinstance(subdir, str) or "\\" in subdir or re.search(r"[\x00-\x1f]", subdir):
+        raise CloudError("备份子目录必须使用 POSIX 路径")
+    path = PurePosixPath(subdir)
+    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+        raise CloudError("备份子目录不能是绝对路径或包含 '..'")
+    return path.as_posix()
+
+
+def validate_config(config):
+    if not isinstance(config, dict) or config.get("version") != 1:
+        raise CloudError("云端配置版本不受支持")
+    if not isinstance(config.get("enabled"), bool):
+        raise CloudError("云端配置缺少 enabled 布尔值")
+    provider = config.get("provider")
+    repo = config.get("repo")
+    if provider == "local":
+        if config.get("test_local") is not True or not isinstance(repo, str) or not repo:
+            raise CloudError("本地测试仓库配置无效")
+    else:
+        parsed = validate_repo_url(repo, provider)
+        provider = parsed["provider"]
+    validate_branch(config.get("branch"))
+    validate_subdir(config.get("subdir", ""))
+    if config.get("visibility") not in ("private", "public"):
+        raise CloudError("云端配置缺少可见性确认")
+    if config["visibility"] == "public" and config.get("public_confirmed") is not True:
+        raise CloudError("公开仓库缺少明确确认")
+    return config
+
+
+def config_path(args):
+    return os.path.abspath(os.path.expanduser(args.config))
+
+
+def state_path(config_file):
+    return str(Path(config_file).with_name("state.json"))
+
+
+def load_config(path):
+    path = Path(path)
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise CloudError(f"无法读取云端配置：{error}")
+    return validate_config(data)
+
+
+def save_config(path, config):
+    atomic_json(path, config)
+
+
+def load_state(path):
+    path = Path(path)
+    if not path.is_file():
+        return {"status": "pending", "pending": True}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise CloudError(f"无法读取同步状态：{error}")
+    if not isinstance(data, dict):
+        raise CloudError("同步状态格式不正确")
+    return data
+
+
+def save_state(path, state):
+    atomic_json(path, state)
+
+
+def mark_failure(path, state, error):
+    failed = dict(state)
+    failed["status"] = "conflict" if isinstance(error, ConflictError) else "error"
+    failed["pending"] = True
+    failed["last_error"] = compact_error(str(error))
+    failed["last_error_at"] = utc_now()
+    try:
+        save_state(path, failed)
+    except OSError:
+        pass
+    return failed
+
+
+@contextlib.contextmanager
+def exclusive_lock(path, timeout=10):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(path, "a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
+                handle.write(b"0")
+                handle.flush()
+            handle.seek(0)
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise CloudError("另一个云端备份或恢复操作正在运行")
+                    time.sleep(0.1)
+        else:
+            import fcntl
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise CloudError("另一个云端备份或恢复操作正在运行")
+                    time.sleep(0.1)
+        yield
+    finally:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        finally:
+            handle.close()
+
+
+def check_casebook(path):
+    try:
+        result = subprocess.run(
+            [sys.executable, CHECK_SCRIPT, "--casebook", str(path)],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace", timeout=30)
+    except subprocess.TimeoutExpired:
+        raise CloudError("案例库账目校验超时")
+    if result.returncode != 0:
+        raise CloudError("案例库账目校验失败：" + compact_error(result.stdout))
+    return result.stdout
+
+
+def walk_files(root):
+    root = Path(root)
+    if not root.is_dir():
+        raise CloudError(f"案例库目录不存在：{root}")
+    for dirpath, dirnames, filenames in os.walk(str(root), followlinks=False):
+        for name in list(dirnames):
+            path = Path(dirpath, name)
+            if name in EXCLUDED_DIRS:
+                dirnames.remove(name)
+            elif path.is_symlink():
+                raise CloudError(f"拒绝备份符号链接：{path.relative_to(root)}")
+        for name in filenames:
+            if name in EXCLUDED_FILES or name == MARKER_NAME:
+                continue
+            path = Path(dirpath, name)
+            if path.is_symlink():
+                raise CloudError(f"拒绝备份符号链接：{path.relative_to(root)}")
+            if path.is_file():
+                yield path
+
+
+def scan_privacy(root):
+    issues = []
+    root = Path(root)
+    for path in walk_files(root):
+        rel = path.relative_to(root).as_posix()
+        lower = path.name.lower()
+        if lower.startswith(".env") or path.suffix.lower() in SENSITIVE_SUFFIXES or lower in SENSITIVE_NAMES:
+            issues.append(f"{rel}: 敏感文件名")
+            continue
+        try:
+            text = path.read_bytes().decode("utf-8", errors="replace")
+        except OSError as error:
+            issues.append(f"{rel}: 无法读取（{error}）")
+            continue
+        for label, pattern in SECRET_PATTERNS + EXTRA_PRIVACY_PATTERNS:
+            if pattern.search(text):
+                issues.append(f"{rel}: 疑似{label}")
+        if path.suffix.lower() in TEXT_EXT:
+            for label, pattern in ABS_PATH_PATTERNS:
+                if pattern.search(text):
+                    issues.append(f"{rel}: 机器绝对路径（{label}）")
+    return issues
+
+
+def require_private(root):
+    issues = scan_privacy(root)
+    if issues:
+        detail = "；".join(issues[:20])
+        if len(issues) > 20:
+            detail += f"；另有 {len(issues) - 20} 项"
+        raise CloudError("隐私检查阻止上传：" + detail)
+    return len(list(walk_files(root)))
+
+
+def file_hash(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while True:
+            block = handle.read(1024 * 1024)
+            if not block:
+                break
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def snapshot_digest(root):
+    digest = hashlib.sha256()
+    count = 0
+    total = 0
+    for path in sorted(walk_files(root), key=lambda item: item.relative_to(root).as_posix()):
+        rel = path.relative_to(root).as_posix()
+        size = path.stat().st_size
+        digest.update(rel.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(str(size).encode("ascii"))
+        digest.update(b"\0")
+        digest.update(file_hash(path).encode("ascii"))
+        digest.update(b"\n")
+        count += 1
+        total += size
+    return digest.hexdigest(), count, total
+
+
+def copy_snapshot(source, target):
+    source = Path(source)
+    target = Path(target)
+    target.mkdir(parents=True, exist_ok=True)
+    for path in walk_files(source):
+        rel = path.relative_to(source)
+        destination = target / rel
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, destination)
+
+
+def read_marker(target):
+    path = Path(target, MARKER_NAME)
+    if not path.is_file():
+        return None
+    try:
+        marker = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raise ConflictError("远端备份标记损坏，拒绝覆盖")
+    if marker.get("format") != MARKER_FORMAT:
+        raise ConflictError("远端目录属于其他备份格式，拒绝覆盖")
+    return marker
+
+
+def write_marker(target, branch, subdir):
+    atomic_json(Path(target, MARKER_NAME), {
+        "format": MARKER_FORMAT,
+        "branch": branch,
+        "subdir": subdir,
+    })
+
+
+def remote_head(repo, branch):
+    ref = f"refs/heads/{branch}"
+    result = run_git(["ls-remote", "--heads", repo, ref])
+    heads = [line.split("\t", 1)[0] for line in result.stdout.splitlines() if "\t" in line]
+    if len(heads) > 1:
+        raise ConflictError("远端分支不唯一，拒绝覆盖")
+    return heads[0] if heads else None
+
+
+def prepare_worktree(worktree, repo, branch, head):
+    worktree = Path(worktree)
+    if head:
+        run_git(["clone", "--depth", "1", "--single-branch", "--branch", branch, repo, str(worktree)])
+    else:
+        run_git(["init", str(worktree)])
+        run_git(["checkout", "-b", branch], cwd=str(worktree))
+        run_git(["remote", "add", "origin", repo], cwd=str(worktree))
+    run_git(["config", "core.autocrlf", "false"], cwd=str(worktree))
+    run_git(["config", "core.safecrlf", "false"], cwd=str(worktree))
+    return run_git(["rev-parse", "HEAD"], cwd=str(worktree)).stdout.strip() if head else None
+
+
+def target_path(worktree, subdir):
+    return Path(worktree) if not subdir else Path(worktree, *PurePosixPath(subdir).parts)
+
+
+def ensure_remote_compatible(worktree, target, subdir, head, state, local_digest):
+    if not head:
+        return False
+    marker = read_marker(target)
+    target_exists = Path(target).is_dir()
+    target_files = list(walk_files(target)) if target_exists else []
+    if marker is None:
+        if target_files or not subdir:
+            raise ConflictError("远端分支已有内容但缺少本 Skill 的备份标记；拒绝覆盖，请使用专用分支或子目录")
+        return False
+    check_casebook(target)
+    remote_digest, _, _ = snapshot_digest(target)
+    previous = state.get("last_commit")
+    if previous and head != previous:
+        if remote_digest == local_digest:
+            return True
+        raise ConflictError("远端已被其他设备更新且本地也有未备份变更；已停止，不会强推覆盖")
+    if not previous and remote_digest != local_digest:
+        raise ConflictError("远端已有不同的案例库；如需恢复请运行 restore，而非直接覆盖")
+    return remote_digest == local_digest
+
+
+def clear_target(worktree, target, subdir):
+    target = Path(target)
+    if subdir:
+        if target.exists():
+            shutil.rmtree(target)
+        target.mkdir(parents=True, exist_ok=True)
+        return
+    for child in Path(worktree).iterdir():
+        if child.name == ".git":
+            continue
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+
+
+def commit_snapshot(worktree, branch):
+    run_git(["add", "-A"], cwd=str(worktree))
+    diff = run_git(["diff", "--cached", "--quiet"], cwd=str(worktree), allowed=(0, 1))
+    if diff.returncode == 0:
+        return None
+    message = "ai-dev-gate: backup " + utc_now()
+    run_git([
+        "-c", "user.name=ai-dev-gate", "-c", "user.email=ai-dev-gate@localhost",
+        "-c", "commit.gpgsign=false", "commit", "-m", message,
+    ], cwd=str(worktree))
+    return run_git(["rev-parse", "HEAD"], cwd=str(worktree)).stdout.strip()
+
+
+def synced_state(state, commit, digest, count, total, restored=False):
+    updated = dict(state)
+    updated.update({
+        "status": "synced",
+        "pending": False,
+        "last_commit": commit,
+        "manifest_hash": digest,
+        "file_count": count,
+        "total_bytes": total,
+    })
+    updated.pop("last_error", None)
+    updated.pop("last_error_at", None)
+    updated["last_restore_at" if restored else "last_success_at"] = utc_now()
+    return updated
+
+
+def backup_casebook(casebook, config_file):
+    config = load_config(config_file)
+    if config is None:
+        print("CLOUD NOT CONFIGURED (local only)")
+        return {"status": "not_configured", "pending": False}
+    if not config["enabled"]:
+        print("CLOUD DISABLED (local only)")
+        return {"status": "disabled", "pending": False}
+    casebook = os.path.abspath(os.path.expanduser(casebook))
+    state_file = state_path(config_file)
+    state_dir = os.path.dirname(state_file)
+    with exclusive_lock(os.path.join(state_dir, "cloud.lock")):
+        state = load_state(state_file)
+        try:
+            check_casebook(casebook)
+            count = require_private(casebook)
+            local_digest, count, total = snapshot_digest(casebook)
+            head = remote_head(config["repo"], config["branch"])
+            with tempfile.TemporaryDirectory(prefix="backup-", dir=state_dir) as temp:
+                worktree = os.path.join(temp, "worktree")
+                prepare_worktree(worktree, config["repo"], config["branch"], head)
+                target = target_path(worktree, config["subdir"])
+                if ensure_remote_compatible(worktree, target, config["subdir"], head, state, local_digest):
+                    updated = synced_state(state, head, local_digest, count, total)
+                    save_state(state_file, updated)
+                    print(f"CLOUD ALREADY MATCHED commit={head} files={count}")
+                    return updated
+                clear_target(worktree, target, config["subdir"])
+                copy_snapshot(casebook, target)
+                write_marker(target, config["branch"], config["subdir"])
+                commit = commit_snapshot(worktree, config["branch"])
+                if commit is None:
+                    commit = run_git(["rev-parse", "HEAD"], cwd=worktree).stdout.strip()
+                try:
+                    run_git(["push", "--set-upstream", "origin", config["branch"]], cwd=worktree)
+                except CloudError as error:
+                    if "non-fast-forward" in str(error) or "fetch first" in str(error):
+                        raise ConflictError("远端在推送前发生变化；已停止，不会强推覆盖") from error
+                    raise
+                verified = remote_head(config["repo"], config["branch"])
+                if verified != commit:
+                    raise CloudError("推送后远端提交核对不一致")
+            updated = synced_state(state, commit, local_digest, count, total)
+            save_state(state_file, updated)
+            print(f"CLOUD BACKED UP commit={commit} files={count} bytes={total}")
+            return updated
+        except Exception as error:
+            mark_failure(state_file, state, error)
+            raise
+
+
+def restore_casebook(casebook, config_file, yes=False, dry_run=False):
+    config = load_config(config_file)
+    if config is None or not config["enabled"]:
+        raise CloudError("云端备份未配置或已停用，无法恢复")
+    casebook = Path(os.path.abspath(os.path.expanduser(casebook)))
+    state_file = state_path(config_file)
+    state_dir = os.path.dirname(state_file)
+    with exclusive_lock(os.path.join(state_dir, "cloud.lock")):
+        state = load_state(state_file)
+        try:
+            head = remote_head(config["repo"], config["branch"])
+            if not head:
+                raise CloudError("远端备份分支不存在")
+            with tempfile.TemporaryDirectory(prefix="restore-", dir=state_dir) as temp:
+                worktree = os.path.join(temp, "worktree")
+                snapshot = os.path.join(temp, "snapshot")
+                prepare_worktree(worktree, config["repo"], config["branch"], head)
+                target = target_path(worktree, config["subdir"])
+                if read_marker(target) is None:
+                    raise ConflictError("远端目录缺少本 Skill 的备份标记，拒绝恢复")
+                check_casebook(target)
+                copy_snapshot(target, snapshot)
+                check_casebook(snapshot)
+                digest, count, total = snapshot_digest(snapshot)
+                if casebook.is_dir():
+                    try:
+                        local_digest, _, _ = snapshot_digest(casebook)
+                        check_casebook(casebook)
+                    except CloudError:
+                        local_digest = None
+                    if local_digest == digest:
+                        updated = synced_state(state, head, digest, count, total, restored=True)
+                        save_state(state_file, updated)
+                        print(f"RESTORE NOT NEEDED commit={head} files={count}")
+                        return updated
+                if dry_run:
+                    print(f"RESTORE PLAN commit={head} files={count} target={casebook} replace={casebook.exists()}")
+                    return {"status": "dry-run", "pending": False, "commit": head}
+                if casebook.exists() and not yes:
+                    raise ConfirmationError("目标已有案例库；恢复会先把原目录整体移走，需明确加 --yes")
+                previous = None
+                if casebook.exists():
+                    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+                    previous = casebook.with_name(casebook.name + ".backup-" + stamp)
+                    shutil.move(str(casebook), str(previous))
+                casebook.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    shutil.move(snapshot, str(casebook))
+                    check_casebook(casebook)
+                except Exception:
+                    if casebook.exists():
+                        if casebook.is_dir():
+                            shutil.rmtree(casebook)
+                        else:
+                            casebook.unlink()
+                    if previous is not None and previous.exists():
+                        shutil.move(str(previous), str(casebook))
+                    raise
+                updated = synced_state(state, head, digest, count, total, restored=True)
+                save_state(state_file, updated)
+                print(f"RESTORED commit={head} files={count} target={casebook}")
+                if previous is not None:
+                    print(f"PREVIOUS CASEBOOK {previous}")
+                return updated
+        except Exception as error:
+            if not dry_run and not isinstance(error, ConfirmationError):
+                mark_failure(state_file, state, error)
+            raise
+
+
+def setup_config(args):
+    repo = args.repo
+    if not repo and sys.stdin.isatty():
+        repo = input("GitHub/Gitee 仓库链接：").strip()
+    if not repo:
+        raise CloudError("setup 需要 --repo；安装方应先询问用户仓库链接")
+    parsed = validate_repo_url(repo, args.provider)
+    branch = validate_branch(args.branch)
+    subdir = validate_subdir(args.subdir)
+    if args.confirm_private:
+        visibility = "private"
+    elif args.allow_public:
+        visibility = "public"
+    elif sys.stdin.isatty():
+        answer = input("确认该仓库为私有仓库？[y/N] ").strip().lower()
+        if answer != "y":
+            raise CloudError("未确认私有仓库；如确实使用公开仓库，请明确加 --allow-public")
+        visibility = "private"
+    else:
+        raise CloudError("需要 --confirm-private；公开仓库需明确加 --allow-public")
+    target = config_path(args)
+    existing = load_config(target)
+    if existing and existing.get("repo") != repo:
+        raise CloudError("已有不同仓库配置；请先运行 disable 或备份旧配置后再切换")
+    run_git(["ls-remote", "--heads", repo, f"refs/heads/{branch}"])
+    config = {
+        "version": 1,
+        "enabled": True,
+        "provider": parsed["provider"],
+        "repo": repo,
+        "branch": branch,
+        "subdir": subdir,
+        "visibility": visibility,
+        "public_confirmed": visibility == "public",
+        "created_at": (existing or {}).get("created_at", utc_now()),
+        "updated_at": utc_now(),
+    }
+    save_config(target, config)
+    print(f"CONFIGURED provider={parsed['provider']} branch={branch} subdir={subdir or '<root>'} visibility={visibility}")
+    if not os.path.isdir(os.path.expanduser(args.casebook)):
+        raise CloudError("配置已保存，但本地案例库不存在；请先初始化，或对已有云端数据运行 restore")
+    return backup_casebook(args.casebook, target)
+
+
+def disable_config(args):
+    target = config_path(args)
+    config = load_config(target)
+    if config is None:
+        print("CLOUD NOT CONFIGURED")
+        return {"status": "not_configured"}
+    config["enabled"] = False
+    config["updated_at"] = utc_now()
+    save_config(target, config)
+    print("CLOUD DISABLED；本地和云端数据均未删除")
+    return config
+
+
+def show_status(args):
+    target = config_path(args)
+    config = load_config(target)
+    if config is None:
+        print("CLOUD NOT CONFIGURED (local only)")
+        return {"status": "not_configured"}
+    print(f"CLOUD enabled={str(config['enabled']).lower()} provider={config['provider']} repo={config['repo']} branch={config['branch']} subdir={config['subdir'] or '<root>'} visibility={config['visibility']}")
+    state = load_state(state_path(target))
+    if not config["enabled"]:
+        print("STATE disabled")
+        return state
+    casebook = Path(os.path.abspath(os.path.expanduser(args.casebook)))
+    if not casebook.is_dir():
+        print("STATE local-casebook-missing")
+        return state
+    digest, count, total = snapshot_digest(casebook)
+    pending = state.get("pending", True) or state.get("manifest_hash") != digest
+    print(f"STATE status={state.get('status', 'unknown')} pending={str(pending).lower()} files={count} bytes={total} commit={state.get('last_commit', '<none>')} last_success={state.get('last_success_at', '<none>')}")
+    if state.get("last_error"):
+        print("LAST ERROR " + compact_error(state["last_error"]))
+    return state
+
+
+def make_test_config(remote, branch, subdir=""):
+    return {
+        "version": 1,
+        "enabled": True,
+        "provider": "local",
+        "test_local": True,
+        "repo": str(remote),
+        "branch": branch,
+        "subdir": subdir,
+        "visibility": "private",
+        "created_at": utc_now(),
+    }
+
+
+def init_temp_casebook(path):
+    result = subprocess.run(
+        [sys.executable, os.path.join(HERE, "init_casebook.py"), "--target", str(path)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace")
+    if result.returncode != 0:
+        raise AssertionError(result.stdout)
+
+
+def init_bare(path):
+    run_git(["init", "--bare", str(path)])
+
+
+def clone_repo(remote, target, branch):
+    run_git(["clone", "--branch", branch, str(remote), str(target)])
+
+
+def commit_all(path, message):
+    run_git(["add", "-A"], cwd=str(path))
+    run_git(["-c", "user.name=test", "-c", "user.email=test@localhost", "commit", "-m", message], cwd=str(path))
+    return run_git(["rev-parse", "HEAD"], cwd=str(path)).stdout.strip()
+
+
+def seed_remote(remote, branch, files):
+    init_bare(remote)
+    seed = remote.with_name(remote.name + "-seed")
+    run_git(["clone", str(remote), str(seed)])
+    run_git(["checkout", "-b", branch], cwd=str(seed))
+    for rel, content in files.items():
+        path = seed / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    head = commit_all(seed, "seed")
+    run_git(["push", "-u", "origin", branch], cwd=str(seed))
+    return head
+
+
+def selftest():
+    passed = 0
+    total = 19
+
+    def check(condition, label):
+        nonlocal passed
+        if not condition:
+            raise AssertionError(label)
+        passed += 1
+        print(f"PASS {label}")
+
+    with tempfile.TemporaryDirectory(prefix="ai-dev-gate-cloud-selftest-") as temp:
+        root = Path(temp)
+        check(
+            validate_repo_url("https://github.com/example/book.git")["provider"] == "github"
+            and validate_repo_url("git@gitee.com:example/book.git")["provider"] == "gitee",
+            "GitHub/Gitee HTTPS 与 SSH 地址识别")
+        for bad in ("https://example.com/a/b", "https://user:pass@github.com/a/b", "../book"):
+            try:
+                validate_repo_url(bad)
+                raise AssertionError("非法仓库地址被接受")
+            except CloudError:
+                pass
+        check(True, "非法平台与内嵌凭据被拒绝")
+
+        casebook = root / "book"
+        remote = root / "remote.git"
+        branch = "ai-dev-gate-casebook"
+        init_temp_casebook(casebook)
+        init_bare(remote)
+        config_file = root / "state" / "cloud.json"
+        save_config(config_file, make_test_config(remote, branch))
+
+        privacy = casebook / "privacy.txt"
+        privacy.write_text("value=" + "ghp_" + "A" * 30, encoding="utf-8")
+        try:
+            backup_casebook(str(casebook), str(config_file))
+            raise AssertionError("隐私样本未被拒绝")
+        except CloudError as error:
+            check("隐私检查" in str(error) and remote_head(str(remote), branch) is None,
+                  "隐私失败阻止首次上传且不创建远端分支")
+        privacy.unlink()
+
+        first = backup_casebook(str(casebook), str(config_file))
+        head1 = remote_head(str(remote), branch)
+        check(first["status"] == "synced" and head1 == first["last_commit"], "首次备份推送并核对远端提交")
+
+        second = backup_casebook(str(casebook), str(config_file))
+        check(second["last_commit"] == head1 and remote_head(str(remote), branch) == head1,
+              "重复备份不产生空提交")
+
+        rules = casebook / "维护规则_结构条款.md"
+        rules.write_text(rules.read_text(encoding="utf-8") + "\ncloud test change\n", encoding="utf-8")
+        third = backup_casebook(str(casebook), str(config_file))
+        check(third["last_commit"] != head1, "案例库变更生成新提交")
+
+        extra = casebook / "extra.txt"
+        extra.write_text("temporary", encoding="utf-8")
+        backup_casebook(str(casebook), str(config_file))
+        head_before_delete = remote_head(str(remote), branch)
+        extra.unlink()
+        backup_casebook(str(casebook), str(config_file))
+        clone_repo(remote, root / "verify-delete", branch)
+        check(not (root / "verify-delete" / "extra.txt").exists()
+              and remote_head(str(remote), branch) != head_before_delete,
+              "文件删除同步到远端")
+
+        good_repo = str(remote)
+        rules.write_text(rules.read_text(encoding="utf-8") + "\noffline local change\n", encoding="utf-8")
+        config = load_config(config_file)
+        config["repo"] = str(root / "missing.git")
+        save_config(config_file, config)
+        try:
+            backup_casebook(str(casebook), str(config_file))
+            raise AssertionError("离线备份被误报成功")
+        except CloudError:
+            state = load_state(state_path(config_file))
+            check(state["pending"] and "offline local change" in rules.read_text(encoding="utf-8"),
+                  "断网保留本地写入并标记待备份")
+        config["repo"] = good_repo
+        save_config(config_file, config)
+        backup_casebook(str(casebook), str(config_file))
+        check(not load_state(state_path(config_file))["pending"], "恢复连接后重试成功")
+
+        local_extra = casebook / "local-only.txt"
+        local_extra.write_text("keep during dry-run", encoding="utf-8")
+        restore_casebook(str(casebook), str(config_file), dry_run=True)
+        check(local_extra.exists(), "恢复预演不改本地目录")
+        try:
+            restore_casebook(str(casebook), str(config_file))
+            raise AssertionError("未确认覆盖却执行恢复")
+        except CloudError:
+            check(local_extra.exists(), "恢复已有目录必须显式确认")
+        restored = restore_casebook(str(casebook), str(config_file), yes=True)
+        check(restored["status"] == "synced" and not local_extra.exists(), "确认恢复后替换为远端快照")
+        backups = list(root.glob("book.backup-*"))
+        check(len(backups) == 1 and (backups[0] / "local-only.txt").exists(), "恢复前原案例库被完整保留")
+
+        absent = root / "restored-absent"
+        restore_casebook(str(absent), str(config_file), yes=True)
+        check_casebook(absent)
+        check(True, "空目录可恢复并通过账目校验")
+
+        other = root / "other"
+        clone_repo(remote, other, branch)
+        other_rules = other / "维护规则_结构条款.md"
+        other_rules.write_text(other_rules.read_text(encoding="utf-8") + "\nremote change\n", encoding="utf-8")
+        remote_change = commit_all(other, "remote change")
+        run_git(["push", "origin", branch], cwd=str(other))
+        rules.write_text(rules.read_text(encoding="utf-8") + "\ncompeting local change\n", encoding="utf-8")
+        try:
+            backup_casebook(str(casebook), str(config_file))
+            raise AssertionError("远端冲突被强推覆盖")
+        except ConflictError:
+            check(remote_head(str(remote), branch) == remote_change
+                  and "competing local change" in rules.read_text(encoding="utf-8"),
+                  "远端领先时拒绝强推且保留本地变更")
+
+        foreign_remote = root / "foreign.git"
+        seed_remote(foreign_remote, branch, {"README.md": "not a casebook"})
+        foreign_book = root / "foreign-book"
+        init_temp_casebook(foreign_book)
+        foreign_config = root / "foreign-state" / "cloud.json"
+        save_config(foreign_config, make_test_config(foreign_remote, branch))
+        try:
+            backup_casebook(str(foreign_book), str(foreign_config))
+            raise AssertionError("外部仓库内容被覆盖")
+        except ConflictError:
+            clone_repo(foreign_remote, root / "foreign-verify", branch)
+            check((root / "foreign-verify" / "README.md").read_text(encoding="utf-8") == "not a casebook",
+                  "无备份标记的远端内容不被覆盖")
+
+        subdir_remote = root / "subdir.git"
+        seed_remote(subdir_remote, branch, {"README.md": "unrelated"})
+        subdir_book = root / "subdir-book"
+        init_temp_casebook(subdir_book)
+        subdir_config = root / "subdir-state" / "cloud.json"
+        save_config(subdir_config, make_test_config(subdir_remote, branch, "casebook"))
+        backup_casebook(str(subdir_book), str(subdir_config))
+        clone_repo(subdir_remote, root / "subdir-verify", branch)
+        check((root / "subdir-verify" / "README.md").read_text(encoding="utf-8") == "unrelated"
+              and (root / "subdir-verify" / "casebook" / "00_索引.md").is_file(),
+              "指定子目录备份不覆盖仓库其他文件")
+
+        manage_book = root / "manage-book"
+        manage_remote = root / "manage.git"
+        init_temp_casebook(manage_book)
+        init_bare(manage_remote)
+        manage_config = root / "manage-state" / "cloud.json"
+        save_config(manage_config, make_test_config(manage_remote, branch))
+        source = root / "incident.md"
+        source.write_text(
+            "# 云端接入自测\n\n**信号**：可复现。\n\n**事故**：临时用例。\n\n"
+            "**根因**：未验证。\n\n**红线**：先验证再宣称。\n\n"
+            "**检查**：核对退出码和输出。\n\n*变体*：无\n", encoding="utf-8")
+        common = ["--casebook", str(manage_book), "--cloud-config", str(manage_config)]
+        created = subprocess.run(
+            [sys.executable, MANAGE_SCRIPT, "create", "--source", str(source),
+             "--family", "§T 自测", "--dedup-checked", "--quiet"] + common,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace")
+        check(created.returncode == 0 and remote_head(str(manage_remote), branch) is not None,
+              "受管写入成功后自动备份")
+        broken = load_config(manage_config)
+        broken["repo"] = str(root / "manage-missing.git")
+        save_config(manage_config, broken)
+        hit = subprocess.run(
+            [sys.executable, MANAGE_SCRIPT, "hit", "D-001", "--note", "离线复发", "--quiet"] + common,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace")
+        draft = next((manage_book / "cases" / "_drafts").glob("D-001_*.md"))
+        check(hit.returncode == 2 and "命中次数：2" in draft.read_text(encoding="utf-8")
+              and "LOCAL" in hit.stdout and "CLOUD" in hit.stdout,
+              "云端失败返回 2 且本地命中已保留")
+
+    print(f"RESULT: {passed}/{total} PASS")
+    return 0 if passed == total else 1
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(description="ai-dev-gate 案例库云端快照备份")
+    parser.add_argument("--selftest", action="store_true", help="使用临时裸仓库运行正反向自测")
+
+    def add_base(subparser):
+        subparser.add_argument("--casebook", default=DEFAULT_CASEBOOK)
+        subparser.add_argument("--config", default=DEFAULT_CONFIG)
+
+    subparsers = parser.add_subparsers(dest="command")
+    setup_parser = subparsers.add_parser("setup", help="配置 GitHub/Gitee 并首次备份")
+    add_base(setup_parser)
+    setup_parser.add_argument("--repo")
+    setup_parser.add_argument("--provider", choices=("auto", "github", "gitee"), default="auto")
+    setup_parser.add_argument("--branch", default=DEFAULT_BRANCH)
+    setup_parser.add_argument("--subdir", default="")
+    setup_parser.add_argument("--confirm-private", action="store_true")
+    setup_parser.add_argument("--allow-public", action="store_true")
+
+    status = subparsers.add_parser("status", help="查看本地同步状态，不访问网络")
+    add_base(status)
+
+    backup = subparsers.add_parser("backup", help="立即备份并核对远端")
+    add_base(backup)
+
+    restore = subparsers.add_parser("restore", help="从云端恢复，已有目录需 --yes")
+    add_base(restore)
+    restore.add_argument("--yes", action="store_true", help="确认替换，原目录先整体移走")
+    restore.add_argument("--dry-run", action="store_true", help="只验证并打印恢复计划")
+
+    disable = subparsers.add_parser("disable", help="关闭备份，不删除数据")
+    add_base(disable)
+    return parser
+
+
+def main():
+    args = build_parser().parse_args()
+    if args.selftest:
+        try:
+            return selftest()
+        except Exception as error:
+            print(f"FAIL CLOUD SELFTEST：{type(error).__name__}: {compact_error(str(error))}")
+            return 1
+    if not args.command:
+        build_parser().print_help()
+        return 1
+    try:
+        if args.command == "setup":
+            setup_config(args)
+        elif args.command == "status":
+            show_status(args)
+        elif args.command == "backup":
+            backup_casebook(args.casebook, config_path(args))
+        elif args.command == "restore":
+            restore_casebook(args.casebook, config_path(args), args.yes, args.dry_run)
+        elif args.command == "disable":
+            disable_config(args)
+        return 0
+    except CloudError as error:
+        print("FAIL CLOUD " + compact_error(str(error)))
+        return 1
+    except Exception as error:
+        print(f"FAIL CLOUD 未预期错误：{type(error).__name__}: {compact_error(str(error))}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

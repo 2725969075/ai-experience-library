@@ -65,6 +65,7 @@ when_to_use: 开工前查案例库和操作手册；完成宣称前做真实验�
 4. 草稿第 2 次命中仍为草稿，第 3 次由脚本自动转正；不足 3 次由人工 `promote` 或 `discard`，旧草稿不猜历史次数。
 5. 产出可复用操作知识时，固化到 `playbooks/<项目名>/手册.md` 和 `assets/`，登记手册索引。
 6. 更新索引对账行、健康行、转正链和草稿数，运行 `python scripts/check_casebook.py`。
+7. 启用云端备份后，直接修改 `playbooks/` 或 `assets/` 时必须运行 `python scripts/cloud_casebook.py backup`；受管写命令会自动触发。出现 `CLOUD BACKUP PENDING` 或退出码 2 时，只能报告“本地已写入、云端待备份”，不得报告全部完成。
 
 没有三节，不许说“已修复”；没有真实验证证据，不许说“验证通过”。
 
@@ -101,6 +102,11 @@ python scripts/manage_casebook.py promote D-xxx --reason "<审查理由>" --dedu
 python scripts/manage_casebook.py discard D-xxx --reason "<丢弃理由>"
 python scripts/manage_casebook.py status
 python scripts/manage_casebook.py --selftest
+python scripts/cloud_casebook.py setup --repo <GitHub/Gitee链接> --confirm-private
+python scripts/cloud_casebook.py status
+python scripts/cloud_casebook.py backup
+python scripts/cloud_casebook.py restore --dry-run
+python scripts/cloud_casebook.py restore --yes
 python scripts/check_all.py
 python scripts/check_casebook.py
 python scripts/check_report_sediment.py <report.md>
@@ -130,6 +136,15 @@ python scripts/stop_gate.py --selftest-pipe
 1. 本轮命中哪些触发条件？
 2. 命中项是否已落到 D- 草稿、草稿变体、C- 变体或操作手册；是否已自动/人工转正？
 3. 索引对账行、健康行、转正链和草稿数是否已更新？
+
+## 云端备份（可选）
+
+- 安装方必须询问用户是否启用；未明确选择时保持纯本地，不自动上传。
+- 启用时只接受用户提供的 GitHub/Gitee 专用仓库，默认私有分支 `ai-dev-gate-casebook`；复用已有仓库时用独立子目录。
+- 使用系统 Git 凭据管理器或 SSH Agent，不索取、不保存、不把令牌写进仓库链接、配置或日志。
+- 上传前检查整个案例库（含手册和资产）的密钥、个人信息和机器绝对路径；发现问题即阻止上传，不自动改写内容。
+- 备份采用快照提交并核对远端，禁止强推；远端与本地同时变化时停止并报告冲突。
+- 恢复必须先验证远端快照；目标已有案例库时先整体移走备份，用户明确加 `--yes` 后才替换。
 
 ## 强制触发通道
 

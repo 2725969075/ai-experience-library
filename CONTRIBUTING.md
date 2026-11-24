@@ -59,7 +59,17 @@ python scripts/manage_casebook.py create --source <草稿正文> --family <族�
 5. 新增案例引用前先查索引；包内不存在的作者编号才可加入 `assets/external_case_ids.txt`。
 6. 修改后必须做正反向验证，不能用脚本退出 0 冒充目标修复已验证。
 
-## 三、修改脚本
+## 三、云端备份
+
+- 安装方必须询问用户是否启用；未明确选择不得上传。
+- 只连接用户提供的 GitHub/Gitee 专用仓库，默认私有分支或独立子目录；不索取或保存令牌。
+- 上传前运行隐私检查，覆盖案例、手册和资产；发现问题即修复内容后重试，不绕过检查。
+- 受管写命令会自动备份；直接改手册或资产后运行 `python scripts/cloud_casebook.py backup`。
+- 本地成功但云端失败返回 2，保留本地写入并标记待备份；不得强推覆盖远端。
+- 恢复已有目录前先跑 `restore --dry-run`，确认后使用 `restore --yes`，原目录会整体移走备份。
+- 云端自测只能使用临时裸仓库；`check_all.py` 不访问真实账号或仓库。
+
+## 四、修改脚本
 
 - 使用 Python 3.9+ 标准库；
 - UTF-8 输出，Windows 控制台显式配置编码；
@@ -68,17 +78,18 @@ python scripts/manage_casebook.py create --source <草稿正文> --family <族�
 - 退出码 0 表示通过，非 0 表示失败；
 - 不在警告失败时返回 0。
 
-## 四、重新发布前检查
+## 五、重新发布前检查
 
 - [ ] `python scripts/check_all.py` 退出码 0；
 - [ ] `python scripts/check_skill.py` 退出码 0；
 - [ ] 新案例已脱敏、查重并更新账目；草稿计数与转正链一致；
 - [ ] `python scripts/manage_casebook.py --selftest` 退出码 0；
+- [ ] `python scripts/cloud_casebook.py --selftest` 退出码 0，且未访问真实账号；
 - [ ] 包内没有真实案例库目录；
 - [ ] 未提交密钥、客户数据或机器绝对路径；
 - [ ] 通用方法论仍留在 Skill 外部；
 - [ ] 版本记录已说明变更和验证结果。
 
-## 五、许可
+## 六、许可
 
 贡献即表示同意以 [MIT](LICENSE) 许可发布。

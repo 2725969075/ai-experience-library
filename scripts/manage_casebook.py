@@ -30,6 +30,8 @@ ROOT = os.path.dirname(HERE)
 DEFAULT_CASEBOOK = str(Path.home() / ".ai-casebook")
 CHECK_SCRIPT = os.path.join(HERE, "check_casebook.py")
 INIT_SCRIPT = os.path.join(HERE, "init_casebook.py")
+CLOUD_SCRIPT = os.path.join(HERE, "cloud_casebook.py")
+DEFAULT_CLOUD_CONFIG = str(Path.home() / ".ai-dev-gate" / "cloud.json")
 TODAY = datetime.date.today().isoformat()
 
 
@@ -506,6 +508,9 @@ def show_status(base):
 
 
 def run_cli(arguments, expected=0):
+    arguments = list(arguments)
+    if "--no-cloud" not in arguments:
+        arguments.append("--no-cloud")
     result = subprocess.run(
         [sys.executable, os.path.abspath(__file__)] + arguments,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -787,6 +792,8 @@ def build_parser():
 
     def add_base(subparser):
         subparser.add_argument("--casebook", default=DEFAULT_CASEBOOK)
+        subparser.add_argument("--cloud-config", default=DEFAULT_CLOUD_CONFIG)
+        subparser.add_argument("--no-cloud", action="store_true", help="仅写本地，不触发云端备份")
         subparser.add_argument("--quiet", action="store_true")
 
     create = subparsers.add_parser("create", help="新建草稿，命中次数从 1 开始")
@@ -818,6 +825,19 @@ def build_parser():
     return parser
 
 
+def backup_after_write(base, cloud_config):
+    result = subprocess.run(
+        [sys.executable, CLOUD_SCRIPT, "backup", "--casebook", base, "--config", cloud_config],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace")
+    if result.stdout:
+        print(result.stdout, end="")
+    if result.returncode != 0:
+        print("LOCAL WRITE PASS; CLOUD BACKUP PENDING")
+        return 2
+    return 0
+
+
 def main():
     args = build_parser().parse_args()
     if args.selftest:
@@ -842,6 +862,11 @@ def main():
             discard_case(base, args.draft_id, args.reason, args.quiet)
         elif args.command == "status":
             show_status(base)
+        if args.command in ("create", "hit", "promote", "discard"):
+            if args.no_cloud:
+                print("CLOUD SKIPPED (--no-cloud)")
+                return 0
+            return backup_after_write(base, args.cloud_config)
         return 0
     except CasebookError as error:
         print("FAIL " + str(error))
