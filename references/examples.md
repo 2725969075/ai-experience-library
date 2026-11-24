@@ -51,7 +51,7 @@ PASS report.md
 
 动作：
 
-1. 打开 `~/.ai-casebook/00_索引.md`，按“入口/全局注册/白屏”定位 C-031。
+1. 打开 `~/.ai-casebook/00_index.md`，按“入口/全局注册/白屏”定位 C-031。
 2. 打开对应案例，按“检查”节执行：
    - 启动开发服务器；
    - 打开登录页和至少一个业务页；
@@ -78,7 +78,7 @@ python scripts/check_casebook.py
 
 ### 3. 查重
 
-1. 读 `~/.ai-casebook/00_索引.md` 全文。
+1. 读 `~/.ai-casebook/00_index.md` 全文。
 2. 读 `~/.ai-casebook/cases/_drafts/` 下所有草稿。
 3. 命中草稿：运行 `python scripts/manage_casebook.py hit D-xxx --note "日期 + 新证据"`，不手工改次数。
 4. 两边都无匹配：准备草稿正文，用 `create` 新建。
@@ -126,7 +126,7 @@ python scripts/manage_casebook.py status
   python scripts/manage_casebook.py promote D-001 --reason "已复现根因且检查可机械执行" --dedup-checked
   ```
 
-- 不合格草稿可丢弃，Y 不回退：
+- 不合格草稿可丢弃，Y 回退 1（丢弃后 X>0 而 Y=0 的零沉淀状态会被拒绝并回滚）：
 
   ```bash
   python scripts/manage_casebook.py discard D-001 --reason "无法复现，证据不足"

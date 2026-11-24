@@ -3,7 +3,7 @@
 `ai-dev-gate` 的核心资产是真实事故的形状和可复用操作知识，不是通用方法论。维护前先读：
 
 - `references/protocol-v3.4.md`：验证闸门、事故触发和完成宣称约束；
-- `~/.ai-casebook/维护规则_结构条款.md`：案例结构、编号和操作手册规范。
+- `~/.ai-casebook/Rules_Structure.md`：案例结构、编号和操作手册规范。
 
 ## 一、新增案例
 
@@ -21,7 +21,7 @@
 
 ### 2. 先查重
 
-1. 读 `00_索引.md` 全文；
+1. 读 `00_index.md` 全文；
 2. 读 `cases/_drafts/` 下所有草稿；
 3. 命中草稿时用 `manage_casebook.py hit` 追加变体并加 1；
 4. 两边都无匹配才准备正文并用 `create` 新建草稿。
@@ -46,7 +46,7 @@ python scripts/manage_casebook.py create --source <草稿正文> --family <族�
 
 - 后续命中：`hit D-xxx --note "日期 + 新证据"`；第 2 次仍是草稿，第 3 次自动转正。
 - 不足 3 次人工转正：`promote D-xxx --reason "<理由>" --dedup-checked`。
-- 人工丢弃：`discard D-xxx --reason "<理由>"`，Y 不回退。
+- 人工丢弃：`discard D-xxx --reason "<理由>"`，Y 回退 1；丢弃后 X>0 而 Y=0 会被拒绝并回滚。
 - 旧草稿没有计数时不得猜历史次数；人工转正缺少家族时用 `--family` 补齐。
 - 自动转正同轮更新详情、索引、草稿区、账目、转正链和引用；失败非 0 退出并回滚。
 

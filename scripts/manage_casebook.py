@@ -22,6 +22,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from check_skill import find_abs_paths
+
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
@@ -32,6 +34,8 @@ CHECK_SCRIPT = os.path.join(HERE, "check_casebook.py")
 INIT_SCRIPT = os.path.join(HERE, "init_casebook.py")
 CLOUD_SCRIPT = os.path.join(HERE, "cloud_casebook.py")
 DEFAULT_CLOUD_CONFIG = str(Path.home() / ".ai-dev-gate" / "cloud.json")
+CHECK_TIMEOUT = 60
+BACKUP_TIMEOUT = 300
 TODAY = datetime.date.today().isoformat()
 
 
@@ -66,6 +70,7 @@ class Transaction:
         self.final[key] = None
 
     def commit(self):
+        temps = []
         try:
             for key, data in self.final.items():
                 path = Path(key)
@@ -75,9 +80,13 @@ class Transaction:
                     continue
                 path.parent.mkdir(parents=True, exist_ok=True)
                 temp = path.with_name(path.name + ".tmp")
+                temps.append(temp)
                 temp.write_bytes(data)
                 os.replace(temp, path)
         except Exception:
+            for temp in temps:
+                if temp.exists():
+                    temp.unlink()
             self.rollback()
             raise
 
@@ -165,13 +174,19 @@ def validate_case(text, expected_id=None, expected_status=None, allow_threshold=
         raise CasebookError("命中次数必须从 1 开始")
     if expected_status == "草稿" and case["hits"] is not None and case["hits"] >= 3 and not allow_threshold:
         raise CasebookError("草稿命中次数已达到 3，但尚未转正")
-    if re.search(r"[A-Za-z]:\\|/Users/|/home/", text):
+    # 与云端隐私扫描同一口径（含正斜杠盘符、URL 不误报），避免本地放行、云端永久 pending。
+    if find_abs_paths(text):
         raise CasebookError("案例含机器绝对路径，拒绝写入")
     return case
 
 
 def normalize_shape(shape):
     return re.sub(r"[\s\-_·:：]+", "", shape).casefold()
+
+
+def replace_id(text, old_id, new_id):
+    # 词边界替换：裸 .replace 会把 D-1000 里的 D-100 前缀改坏。
+    return re.sub(rf"(?<![A-Za-z0-9]){re.escape(old_id)}(?!\d)", new_id, text)
 
 
 def case_files(base, prefix):
@@ -219,8 +234,19 @@ def set_ledger(index_text, count, note):
     lines = index_text.splitlines()
     for index, line in enumerate(lines):
         if line.startswith("**对账行**"):
+            # 追加式保留「此前…」历史链：整行替换会静默抹掉审计轨迹。
+            history = ""
+            marker = "最后核对："
+            pos = line.find(marker)
+            if pos != -1:
+                candidate = line[pos + len(marker):].strip()
+                candidate = re.sub(r"\s*YYYY-MM-DD（空库）\s*$", "", candidate).strip()
+                # 只保留真实日期开头的历史；种子占位（如 YYYY-MM-DD）不算历史。
+                if re.match(r"\d{4}-\d{2}-\d{2}", candidate):
+                    history = candidate
+            tail = f"此前 {history}" if history else ""
             lines[index] = (f"**对账行**：索引条目数 = {count} = 详情文件数（不含 _drafts/）= {count}。"
-                            f"最后核对：{TODAY}（{note}）")
+                            f"最后核对：{TODAY}（{note}）{tail}")
             return "\n".join(lines) + "\n"
     raise CasebookError("索引缺少对账行")
 
@@ -317,10 +343,14 @@ def ensure_no_duplicate_shape(base, shape, exclude=None):
 
 def commit_and_check(transaction, base, quiet=False):
     transaction.commit()
-    result = subprocess.run(
-        [sys.executable, CHECK_SCRIPT, "--casebook", base],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, encoding="utf-8", errors="replace")
+    try:
+        result = subprocess.run(
+            [sys.executable, CHECK_SCRIPT, "--casebook", base],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace", timeout=CHECK_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        transaction.rollback()
+        raise CasebookError(f"账目校验超时（{CHECK_TIMEOUT} 秒），所有写操作已回滚")
     if result.returncode != 0:
         transaction.rollback()
         print(result.stdout, end="")
@@ -342,7 +372,7 @@ def create_case(base, source, family, dedup_checked, short_name=None, quiet=Fals
         raise CasebookError("源正文已含计数元数据；不要重复 create")
     case = validate_case(text)
     ensure_no_duplicate_shape(base, case["shape"])
-    index_path = Path(base, "00_索引.md")
+    index_path = Path(base, "00_index.md")
     index_text = read_text(index_path)
     draft_id = next_id(base, "D", index_text)
     text = re.sub(r"(?m)^#\s+.+$", f"# {draft_id} {case['shape']}", text, count=1)
@@ -388,7 +418,7 @@ def prepare_promotion(base, draft_id, reason, dedup_checked, automatic=False,
     if not family:
         raise CasebookError("旧草稿缺少家族元数据；人工转正时用 --family 补充")
     ensure_no_duplicate_shape(base, case["shape"], exclude=draft_path)
-    index_path = Path(base, "00_索引.md")
+    index_path = Path(base, "00_index.md")
     index_text = read_text(index_path)
     case_id = next_id(base, "C", index_text)
     formal = re.sub(r"(?m)^#\s+.+$", f"# {case_id} {case['shape']}", text, count=1)
@@ -396,7 +426,7 @@ def prepare_promotion(base, draft_id, reason, dedup_checked, automatic=False,
     formal = set_meta(formal, "状态", "正式")
     formal = set_meta(formal, "转正日期", TODAY)
     formal = set_meta(formal, "转正方式", "自动 3/3" if automatic else "人工")
-    formal = formal.replace(draft_id, case_id)
+    formal = replace_id(formal, draft_id, case_id)
     formal_case = validate_case(formal, expected_id=case_id, expected_status="正式")
     name = draft_path.stem.split("_", 1)[1] if "_" in draft_path.stem else safe_name(case["shape"])
     formal_path = Path(base, "cases", f"{case_id}_{name}.md")
@@ -420,14 +450,16 @@ def prepare_promotion(base, draft_id, reason, dedup_checked, automatic=False,
     for path in case_files(base, "C") + case_files(base, "D"):
         if os.path.abspath(path) == os.path.abspath(draft_path):
             continue
-        updated = read_text(path).replace(draft_id, case_id)
-        if updated != read_text(path):
+        original = read_text(path)
+        updated = replace_id(original, draft_id, case_id)
+        if updated != original:
             transaction.set_text(path, updated)
     playbooks = Path(base, "playbooks")
     if playbooks.is_dir():
         for path in playbooks.rglob("*.md"):
-            updated = read_text(path).replace(draft_id, case_id)
-            if updated != read_text(path):
+            original = read_text(path)
+            updated = replace_id(original, draft_id, case_id)
+            if updated != original:
                 transaction.set_text(path, updated)
     return transaction, {
         "draft_id": draft_id,
@@ -447,12 +479,14 @@ def hit_case(base, draft_id, note, quiet=False):
     case = validate_case(text, expected_id=draft_id, expected_status="草稿")
     if case["hits"] is None:
         raise CasebookError("旧草稿没有命中计数；不得猜历史次数，请人工 promote 或补齐受管元数据")
-    if note in text:
+    # 精确比对受管变体条目的说明部分；裸子串会把「复发」误判成「第一次复发」的重复。
+    existing_notes = re.findall(r"(?m)^-\s+\d{4}-\d{2}-\d{2}：(.*?)（命中 \d+/3）\s*$", text)
+    if any(note == existing.strip() for existing in existing_notes):
         raise CasebookError("相同变体说明已存在，拒绝重复计数")
     hits = case["hits"] + 1
     text = set_meta(text, "命中次数", str(hits))
     text = append_variant(text, note, hits)
-    index_path = Path(base, "00_索引.md")
+    index_path = Path(base, "00_index.md")
     index_text = read_text(index_path)
     x, y, z = read_health(index_text)
     index_text = set_health(index_text, x + 1, y, z)
@@ -484,21 +518,23 @@ def discard_case(base, draft_id, reason, quiet=False):
     if not reason.strip():
         raise CasebookError("discard 必须带非空 --reason")
     draft_path = find_draft(base, draft_id)
-    index_path = Path(base, "00_索引.md")
+    index_path = Path(base, "00_index.md")
     index_text = read_text(index_path)
+    x, y, z = read_health(index_text)
+    index_text = set_health(index_text, x, y - 1, z)
     index_text = set_ledger(index_text, len(case_files(base, "C")),
-                            f"丢弃 {draft_id}：{reason}，Y 不回退")
+                            f"丢弃 {draft_id}：{reason}，Y 回退 1")
     readme_path, readme_text = update_draft_count(base, len(case_files(base, "D")) - 1)
     transaction = Transaction()
     transaction.delete(draft_path)
     transaction.set_text(index_path, index_text)
     transaction.set_text(readme_path, readme_text)
     commit_and_check(transaction, base, quiet)
-    print(f"DISCARDED {draft_id}；健康行 Y 不回退")
+    print(f"DISCARDED {draft_id}；健康行 Y 回退 1")
 
 
 def show_status(base):
-    index_text = read_text(Path(base, "00_索引.md"))
+    index_text = read_text(Path(base, "00_index.md"))
     x, y, z = read_health(index_text)
     print(f"正式案例={len(case_files(base, 'C'))} 草稿={len(case_files(base, 'D'))} X={x} Y={y} Z={z}")
     for path in case_files(base, "D"):
@@ -514,7 +550,7 @@ def run_cli(arguments, expected=0):
     result = subprocess.run(
         [sys.executable, os.path.abspath(__file__)] + arguments,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, encoding="utf-8", errors="replace")
+        text=True, encoding="utf-8", errors="replace", timeout=120)
     if result.returncode != expected:
         print(result.stdout, end="")
         raise AssertionError(f"命令退出码应为 {expected}，实际 {result.returncode}: {arguments}")
@@ -526,7 +562,7 @@ def new_temp_casebook(root):
     result = subprocess.run(
         [sys.executable, INIT_SCRIPT, "--target", target],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, encoding="utf-8", errors="replace")
+        text=True, encoding="utf-8", errors="replace", timeout=60)
     if result.returncode != 0:
         raise AssertionError(result.stdout)
     return target
@@ -551,7 +587,7 @@ def source_text(shape, redline="先验证再宣称"):
 
 def selftest():
     passed = 0
-    total = 23
+    total = 34
 
     def check(condition, label):
         nonlocal passed
@@ -559,6 +595,21 @@ def selftest():
             raise AssertionError(label)
         passed += 1
         print(f"PASS {label}")
+
+    ledger_in = ("**对账行**：索引条目数 = 0 = 详情文件数（不含 _drafts/）= 0。"
+                 "最后核对：2026-01-01（旧记录）\n")
+    ledger_out = set_ledger(ledger_in, 0, "新记录")
+    check("此前 2026-01-01（旧记录）" in ledger_out and "（新记录）" in ledger_out,
+          "对账行更新保留历史链（追加而非替换）")
+
+    path_body = source_text("路径口径") + "\n证据在 D:" + "/tools/case.md\n"
+    try:
+        validate_case(path_body)
+        raise AssertionError("正斜杠盘符路径被本地放行")
+    except CasebookError:
+        pass
+    validate_case(source_text("路径口径") + "\n参见 https://example.com/home/x\n")
+    check(True, "本地路径口径与云端一致（正斜杠盘符拒绝，URL 不误拒）")
 
     with tempfile.TemporaryDirectory(prefix="ai-dev-gate-selftest-") as temp:
         base = new_temp_casebook(temp)
@@ -574,7 +625,7 @@ def selftest():
               "第二次命中仍保持草稿")
         run_cli(["hit", "D-001", "--note", "第二次复发", "--quiet"] + common)
         formal = Path(base, "cases", "C-001_测试自动转正.md")
-        index = read_text(Path(base, "00_索引.md"))
+        index = read_text(Path(base, "00_index.md"))
         check(formal.exists() and not draft.exists(), "第三次命中自动撤稿并建正式案例")
         check("D-001→C-001" in index and "X=3 / Y=1 / Z=1" in index,
               "自动转正更新转正链与健康行")
@@ -623,9 +674,9 @@ def selftest():
         legacy_base = new_temp_casebook(temp)
         legacy = Path(legacy_base, "cases", "_drafts", "D-001_旧草稿.md")
         legacy.write_text(source_text("旧草稿人工转正"), encoding="utf-8")
-        legacy_index = read_text(Path(legacy_base, "00_索引.md"))
+        legacy_index = read_text(Path(legacy_base, "00_index.md"))
         legacy_index = set_health(legacy_index, 1, 1, 0)
-        write_text(Path(legacy_base, "00_索引.md"), legacy_index)
+        write_text(Path(legacy_base, "00_index.md"), legacy_index)
         legacy_readme = Path(legacy_base, "cases", "_drafts", "README.md")
         write_text(legacy_readme, re.sub(r"当前草稿数：\d+", "当前草稿数：1", read_text(legacy_readme)))
         run_cli(["promote", "D-001", "--family", "§T 自测", "--reason", "历史审查补齐",
@@ -657,20 +708,20 @@ def selftest():
                  "--dedup-checked", "--quiet"] + ref_common)
         playbooks = Path(ref_base, "playbooks")
         (playbooks / "test").mkdir(parents=True)
-        write_text(playbooks / "00_手册索引.md",
+        write_text(playbooks / "00_playbooks_index.md",
                    "| 项目名 | 适用范围 | 内容概要 | 关联案例 | 手册 |\n"
                    "|---|---|---|---|---|\n"
-                   "| test | 自测 | 引用更新 | D-001 | [手册](test/手册.md) |\n")
-        write_text(playbooks / "test" / "手册.md",
+                   "| test | 自测 | 引用更新 | D-001 | [手册](test/manual.md) |\n")
+        write_text(playbooks / "test" / "manual.md",
                    "# test 操作手册\n\n> 关联案例：D-001\n\n## 1. 对象与边界\n仅自测。\n")
         run_cli(["hit", "D-001", "--note", "引用场景一", "--quiet"] + ref_common)
         run_cli(["hit", "D-001", "--note", "引用场景二", "--quiet"] + ref_common)
         ref_formal = Path(ref_base, "cases", "C-001_自定义短名.md")
-        ref_index = read_text(Path(ref_base, "00_索引.md"))
+        ref_index = read_text(Path(ref_base, "00_index.md"))
         check(ref_formal.exists() and "cases/C-001_自定义短名.md" in ref_index,
               "自定义短名索引链接与正式文件名一致")
         check("C-001" in read_text(Path(ref_base, "cases", "_drafts", "D-002_测试引用更新.md"))
-              and "C-001" in read_text(playbooks / "test" / "手册.md")
+              and "C-001" in read_text(playbooks / "test" / "manual.md")
               and "D-001→C-001" in ref_index,
               "自动转正更新其他案例和手册引用并保留转正链")
 
@@ -715,7 +766,7 @@ def selftest():
                  "--dedup-checked", "--quiet"] + rollback_common)
         rollback_draft = Path(rollback_base, "cases", "_drafts", "D-001_测试回滚.md")
         run_cli(["hit", "D-001", "--note", "第二次命中", "--quiet"] + rollback_common)
-        rollback_index = Path(rollback_base, "00_索引.md")
+        rollback_index = Path(rollback_base, "00_index.md")
         write_text(rollback_index, read_text(rollback_index).replace(
             "**对账行**", "[坏链](cases/missing.md)\n\n**对账行**", 1))
         rollback_before = snapshot_tree(rollback_base)
@@ -744,7 +795,7 @@ def selftest():
         legacy_hit_base = new_temp_casebook(temp)
         legacy_hit = Path(legacy_hit_base, "cases", "_drafts", "D-001_旧草稿命中.md")
         write_text(legacy_hit, source_text("旧草稿自动命中"))
-        legacy_hit_index = Path(legacy_hit_base, "00_索引.md")
+        legacy_hit_index = Path(legacy_hit_base, "00_index.md")
         write_text(legacy_hit_index, set_health(read_text(legacy_hit_index), 1, 1, 0))
         legacy_hit_readme = Path(legacy_hit_base, "cases", "_drafts", "README.md")
         write_text(legacy_hit_readme, re.sub(r"当前草稿数：\d+", "当前草稿数：1",
@@ -764,7 +815,7 @@ def selftest():
         write_text(corrupt_draft, re.sub(r"命中次数：1", "命中次数：3", read_text(corrupt_draft)))
         result = subprocess.run([sys.executable, CHECK_SCRIPT, "--casebook", corrupt_base],
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, encoding="utf-8", errors="replace")
+                                text=True, encoding="utf-8", errors="replace", timeout=60)
         check(result.returncode == 1 and "命中次数" in result.stdout,
               "草稿达到三次未转正会被独立校验报红")
 
@@ -777,9 +828,128 @@ def selftest():
         write_text(mismatch_readme, re.sub(r"当前草稿数：1", "当前草稿数：9", read_text(mismatch_readme)))
         result = subprocess.run([sys.executable, CHECK_SCRIPT, "--casebook", mismatch_base],
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, encoding="utf-8", errors="replace")
+                                text=True, encoding="utf-8", errors="replace", timeout=60)
         check(result.returncode == 1 and "草稿数" in result.stdout,
               "草稿README数目不符会被独立校验报红")
+
+        adjacent_base = new_temp_casebook(temp)
+        adj_common = ["--casebook", adjacent_base]
+        for shape in ("形状百", "形状千"):
+            src = Path(temp, f"adj-{shape}.md")
+            src.write_text(source_text(shape), encoding="utf-8")
+            run_cli(["create", "--source", str(src), "--family", "§T 自测",
+                     "--dedup-checked", "--quiet"] + adj_common)
+        drafts = sorted(Path(adjacent_base, "cases", "_drafts").glob("D-*.md"))
+        for draft, new_id in zip(drafts, ("D-100", "D-1000")):
+            old_id = draft.name.split("_")[0]
+            body = replace_id(read_text(draft), old_id, new_id)
+            if new_id == "D-1000":
+                body = body.replace("*变体*：无", "*变体*：\n- 关联 D-100 的实验记录")
+            target = draft.with_name(draft.name.replace(old_id, new_id))
+            draft.unlink()
+            write_text(target, body)
+        run_cli(["promote", "D-100", "--reason", "邻号共存自测", "--dedup-checked",
+                 "--quiet"] + adj_common)
+        thousand_text = read_text(Path(adjacent_base, "cases", "_drafts", "D-1000_形状千.md"))
+        check(re.search(r"(?m)^#\s+D-1000\s", thousand_text) is not None,
+              "邻号 D-1000 标题不被 D-100 转正改坏")
+        check("关联 C-001 的实验记录" in thousand_text,
+              "邻号共存时跨案例引用仍正确更新")
+
+        substr_base = new_temp_casebook(temp)
+        sub_common = ["--casebook", substr_base]
+        src = Path(temp, "substr.md")
+        src.write_text(source_text("子串判重"), encoding="utf-8")
+        run_cli(["create", "--source", str(src), "--family", "§T 自测",
+                 "--dedup-checked", "--quiet"] + sub_common)
+        run_cli(["hit", "D-001", "--note", "第一次复发", "--quiet"] + sub_common)
+        run_cli(["hit", "D-001", "--note", "复发", "--quiet"] + sub_common)
+        check(Path(substr_base, "cases", "C-001_子串判重.md").exists(),
+              "子串 note 不再误拒（第三次命中自动转正）")
+        dup_base = new_temp_casebook(temp)
+        dup_common = ["--casebook", dup_base]
+        src.write_text(source_text("精确判重"), encoding="utf-8")
+        run_cli(["create", "--source", str(src), "--family", "§T 自测",
+                 "--dedup-checked", "--quiet"] + dup_common)
+        run_cli(["hit", "D-001", "--note", "第一次复发", "--quiet"] + dup_common)
+        run_cli(["hit", "D-001", "--note", "第一次复发", "--quiet"] + dup_common, expected=1)
+        check(True, "完全相同 note 仍被精确去重拒绝")
+
+        spin_base = new_temp_casebook(temp)
+        spin_common = ["--casebook", spin_base]
+        src.write_text(source_text("空转形状"), encoding="utf-8")
+        run_cli(["create", "--source", str(src), "--family", "§T 自测",
+                 "--dedup-checked", "--quiet"] + spin_common)
+        spin_before = snapshot_tree(spin_base)
+        run_cli(["discard", "D-001", "--reason", "空转测试", "--quiet"] + spin_common, expected=1)
+        check(snapshot_tree(spin_base) == spin_before,
+              "零沉淀丢弃被拒绝且整体回滚（X>0 而 Y=0）")
+        keep_base = new_temp_casebook(temp)
+        keep_common = ["--casebook", keep_base]
+        for shape in ("保留形状", "丢弃形状"):
+            src.write_text(source_text(shape), encoding="utf-8")
+            run_cli(["create", "--source", str(src), "--family", "§T 自测",
+                     "--dedup-checked", "--quiet"] + keep_common)
+        run_cli(["discard", "D-001", "--reason", "重复形状", "--quiet"] + keep_common)
+        check(read_health(read_text(Path(keep_base, "00_index.md"))) == (2, 1, 0),
+              "正常丢弃 Y 回退 1")
+
+        tx_a = Path(temp, "tx_a.md")
+        tx_b = Path(temp, "tx_b.md")
+        write_text(tx_a, "原始A")
+        write_text(tx_b, "原始B")
+        tx = Transaction()
+        tx.set_text(str(tx_a), "新A")
+        tx.set_text(str(tx_b), "新B")
+        real_replace = os.replace
+        replace_calls = {"n": 0}
+
+        def flaky_replace(src, dst):
+            replace_calls["n"] += 1
+            if replace_calls["n"] == 2:
+                raise OSError("模拟第二个文件替换失败")
+            return real_replace(src, dst)
+
+        os.replace = flaky_replace
+        try:
+            tx.commit()
+            raise AssertionError("注入失败未触发")
+        except OSError:
+            pass
+        finally:
+            os.replace = real_replace
+        check(read_text(tx_a) == "原始A" and read_text(tx_b) == "原始B"
+              and not list(Path(temp).glob("*.tmp")),
+              "事务回滚内容复原且不留 .tmp 残渣")
+
+        sleeper = Path(temp, "sleeper.py")
+        write_text(sleeper, "import time; time.sleep(30)\n")
+        hang_base = new_temp_casebook(temp)
+        saved_check, saved_timeout = CHECK_SCRIPT, CHECK_TIMEOUT
+        globals()["CHECK_SCRIPT"] = str(sleeper)
+        globals()["CHECK_TIMEOUT"] = 1
+        readme = Path(hang_base, "cases", "_drafts", "README.md")
+        original_readme = read_text(readme)
+        tx = Transaction()
+        tx.set_text(str(readme), "探针写入\n")
+        try:
+            commit_and_check(tx, hang_base, quiet=True)
+            raise AssertionError("校验超时未触发")
+        except CasebookError as error:
+            check("超时" in str(error) and read_text(readme) == original_readme,
+                  "账目校验超时回滚（子进程有 timeout）")
+        finally:
+            globals()["CHECK_SCRIPT"] = saved_check
+            globals()["CHECK_TIMEOUT"] = saved_timeout
+        saved_cloud, saved_btimeout = CLOUD_SCRIPT, BACKUP_TIMEOUT
+        globals()["CLOUD_SCRIPT"] = str(sleeper)
+        globals()["BACKUP_TIMEOUT"] = 1
+        try:
+            check(backup_after_write(hang_base, str(Path(temp, "no-cloud.json"))) == 2,
+                  "云端备份超时返回待备份状态")
+        finally:
+            globals()["CLOUD_SCRIPT"] = saved_cloud
+            globals()["BACKUP_TIMEOUT"] = saved_btimeout
 
     print(f"RESULT: {passed}/{total} PASS")
     return 0 if passed == total else 1
@@ -815,7 +985,7 @@ def build_parser():
     promote.add_argument("--family")
     promote.add_argument("--dedup-checked", action="store_true")
 
-    discard = subparsers.add_parser("discard", help="人工丢弃草稿，Y 不回退")
+    discard = subparsers.add_parser("discard", help="人工丢弃草稿，Y 回退 1")
     add_base(discard)
     discard.add_argument("draft_id")
     discard.add_argument("--reason", required=True)
@@ -826,10 +996,15 @@ def build_parser():
 
 
 def backup_after_write(base, cloud_config):
-    result = subprocess.run(
-        [sys.executable, CLOUD_SCRIPT, "backup", "--casebook", base, "--config", cloud_config],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, encoding="utf-8", errors="replace")
+    try:
+        result = subprocess.run(
+            [sys.executable, CLOUD_SCRIPT, "backup", "--casebook", base, "--config", cloud_config],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace", timeout=BACKUP_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        print(f"CLOUD BACKUP TIMEOUT（{BACKUP_TIMEOUT} 秒）")
+        print("LOCAL WRITE PASS; CLOUD BACKUP PENDING")
+        return 2
     if result.stdout:
         print(result.stdout, end="")
     if result.returncode != 0:

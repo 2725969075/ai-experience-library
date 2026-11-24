@@ -3,10 +3,11 @@
 """check_casebook.py — CASEBOOK 账目机器校验（S 层闸门）
 
 用法：python scripts/check_casebook.py [--casebook <path>] [--protocol 协议文件 ...]
+      python scripts/check_casebook.py --selftest（临时账本自测，不依赖真实案例库）
       缺省账本：~/.ai-casebook
       缺省协议：references/protocol-v3.4.md、SKILL.md
 
-校验项（对应《维护规则_结构条款.md》）：
+校验项（对应《Rules_Structure.md》）：
   1. 对账行：索引条目数 = C-*.md 文件数（不含 _drafts/）
   2. 健康行：存在、格式合法、满足 X ≥ Y ≥ Z ≥ 0
   2b. 转正链：Z>0 时必须存在 D-→C- 链，且链内 C- 条数 = Z
@@ -14,6 +15,8 @@
   4. 孤儿文件：cases/ 下存在但索引未登记的 C- 文件
   4b. 变体小节：每个 C- 文件必须有 *变体* 小节头（空占位也算合规），
       否则「归入 C-xxx 变体」会指向不存在的落点
+  4c. 正文编号：C-/D- 文件一级标题里的编号必须与文件名一致；
+      只看文件名和索引登记会放过正文篡改（裸替换编号损坏的根因）
   5. 编号冲突：_drafts/ 的 D- 编号之间不重复
   5b. 草稿计数：受管草稿次数从 1 起且未到 3；到 3 必须已转正
   5c. 草稿数：_drafts/README.md 的当前草稿数必须等于实际 D- 文件数
@@ -51,6 +54,71 @@ if os.path.exists(EXTERNAL_IDS_FILE):
             external_ids.add(_m.group(1))
 
 # 参数：--casebook 覆盖账本；--protocol 可重复
+def selftest():
+    import subprocess
+    import tempfile
+    passed = 0
+    total = 8
+
+    def check(condition, label):
+        nonlocal passed
+        if not condition:
+            raise AssertionError(label)
+        passed += 1
+        print(f"PASS {label}")
+
+    def run(args):
+        r = subprocess.run([sys.executable] + args, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace")
+        return r.returncode, (r.stdout or "")
+
+    sys.path.insert(0, SCRIPT_DIR)
+    import manage_casebook as mc
+    manage = os.path.join(SCRIPT_DIR, "manage_casebook.py")
+    init = os.path.join(SCRIPT_DIR, "init_casebook.py")
+    with tempfile.TemporaryDirectory(prefix="check-casebook-selftest-") as temp:
+        base = os.path.join(temp, "book")
+        code, _ = run([init, "--target", base])
+        check(code == 0, "种子账本初始化")
+        src = os.path.join(temp, "s.md")
+        with open(src, "w", encoding="utf-8") as h:
+            h.write(mc.source_text("自测形状"))
+        code, out = run([manage, "create", "--casebook", base, "--source", src,
+                         "--family", "自测族", "--dedup-checked", "--no-cloud"])
+        check(code == 0, "建草稿")
+        code, out = run([os.path.abspath(__file__), "--casebook", base])
+        check(code == 0, "草稿账本全绿")
+        code, out = run([manage, "promote", "D-001", "--casebook", base,
+                         "--reason", "自测转正", "--dedup-checked", "--no-cloud"])
+        check(code == 0, "转正")
+        code, out = run([os.path.abspath(__file__), "--casebook", base])
+        check(code == 0, "转正后账本全绿")
+        cfile = sorted(glob.glob(os.path.join(base, "cases", "C-*.md")))[0]
+        text = open(cfile, encoding="utf-8").read()
+        with open(cfile, "w", encoding="utf-8") as h:
+            h.write(re.sub(r"(?m)^# C-\d+", "# C-999", text, count=1))
+        code, out = run([os.path.abspath(__file__), "--casebook", base])
+        check(code == 1 and "正文编号与文件名不一致" in out,
+              "篡改正式案例正文编号被独立校验报红")
+        with open(cfile, "w", encoding="utf-8") as h:
+            h.write(text)
+        src2 = os.path.join(temp, "s2.md")
+        with open(src2, "w", encoding="utf-8") as h:
+            h.write(mc.source_text("自测形状二"))
+        code, out = run([manage, "create", "--casebook", base, "--source", src2,
+                         "--family", "自测族", "--dedup-checked", "--no-cloud"])
+        check(code == 0, "再建草稿")
+        dfile = sorted(glob.glob(os.path.join(base, "cases", "_drafts", "D-*.md")))[0]
+        dtext = open(dfile, encoding="utf-8").read()
+        with open(dfile, "w", encoding="utf-8") as h:
+            h.write(re.sub(r"(?m)^# D-\d+", "# D-999", dtext, count=1))
+        code, out = run([os.path.abspath(__file__), "--casebook", base])
+        check(code == 1 and "正文编号与文件名不一致" in out,
+              "篡改草稿正文编号被独立校验报红")
+    print(f"RESULT: {passed}/{total} PASS")
+    return 0
+
+
 casebook_arg = None
 protocol_args = []
 _args = sys.argv[1:]
@@ -62,6 +130,8 @@ while _i < len(_args):
     elif _args[_i] == "--protocol" and _i + 1 < len(_args):
         _i += 1
         protocol_args.append(_args[_i])
+    elif _args[_i] == "--selftest":
+        sys.exit(selftest())
     elif _args[_i] in ("-h", "--help"):
         print(__doc__)
         sys.exit(0)
@@ -75,7 +145,7 @@ if not os.path.isdir(BASE):
     print(f'CASEBOOK 目录不存在: {BASE}；先运行 python "{init_path}" 初始化。')
     sys.exit(1)
 
-INDEX = os.path.join(BASE, "00_索引.md")
+INDEX = os.path.join(BASE, "00_index.md")
 CASES = os.path.join(BASE, "cases")
 DRAFTS = os.path.join(CASES, "_drafts")
 
@@ -152,6 +222,12 @@ for f in c_files:
 # ---- 4b. 变体小节与受管正式案例元数据 ----
 for f in c_files:
     text = open(f, encoding="utf-8").read()
+    cid = os.path.basename(f).split("_")[0]
+    title = re.search(r"(?m)^#\s+([CD]-\d+)\b", text)
+    if not title:
+        fail(f"案例标题缺少编号（正文无法对账）: {os.path.basename(f)}")
+    elif title.group(1) != cid:
+        fail(f"正文编号与文件名不一致: {os.path.basename(f)} 标题={title.group(1)}")
     if not re.search(r"(?m)^\*变体\*", text):
         fail(f"案例缺少 *变体* 小节头（变体落点会悬空）: {os.path.basename(f)}")
     hits_match = re.search(r"(?m)^> 命中次数：(\d+)\s*$", text)
@@ -177,6 +253,12 @@ if os.path.isdir(DRAFTS):
         fail(f"草稿编号重复: {sorted(dups)}")
     for f in d_paths:
         text = open(f, encoding="utf-8").read()
+        did = re.match(r"(D-\d+)", os.path.basename(f)).group(1)
+        title = re.search(r"(?m)^#\s+([CD]-\d+)\b", text)
+        if not title:
+            fail(f"草稿标题缺少编号（正文无法对账）: {os.path.basename(f)}")
+        elif title.group(1) != did:
+            fail(f"正文编号与文件名不一致: {os.path.basename(f)} 标题={title.group(1)}")
         hits_match = re.search(r"(?m)^> 命中次数：(\d+)\s*$", text)
         if hits_match:
             hits = int(hits_match.group(1))
@@ -228,7 +310,7 @@ else:
 # ---- 8. 操作知识层（playbooks）对账：索引↔手册文件↔案例指针 ----
 # playbooks/ 缺省时跳过（向后兼容）；存在则手册索引必须在、链接不悬空、无孤儿目录。
 PLAYBOOKS = os.path.join(BASE, "playbooks")
-PB_INDEX = os.path.join(PLAYBOOKS, "00_手册索引.md")
+PB_INDEX = os.path.join(PLAYBOOKS, "00_playbooks_index.md")
 if os.path.isdir(PLAYBOOKS):
     pb_text = open(PB_INDEX, encoding="utf-8").read() if os.path.exists(PB_INDEX) else ""
     if not pb_text:
@@ -244,9 +326,9 @@ if os.path.isdir(PLAYBOOKS):
         dp = os.path.join(PLAYBOOKS, d)
         if not os.path.isdir(dp):
             continue
-        manual = os.path.join(d, "手册.md").replace("\\", "/")
-        if not os.path.exists(os.path.join(dp, "手册.md")):
-            fail(f"手册目录缺 手册.md: {d}/")
+        manual = os.path.join(d, "manual.md").replace("\\", "/")
+        if not os.path.exists(os.path.join(dp, "manual.md")):
+            fail(f"手册目录缺 manual.md: {d}/")
         elif manual not in pb_links:
             fail(f"孤儿手册（手册索引未登记）: {d}/")
     # 案例/草稿里的 playbooks/ 指针必须指向真实文件（「操作知识」指针行不悬空）

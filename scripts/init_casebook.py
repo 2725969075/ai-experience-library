@@ -27,8 +27,8 @@ REPO_ROOT = os.path.dirname(SCRIPT_DIR)
 SEED_DIR = os.path.join(REPO_ROOT, "assets", "casebook_seed")
 DEFAULT_TARGET = str(Path.home() / ".ai-casebook")
 REQUIRED_SEED = [
-    "00_索引.md",
-    "维护规则_结构条款.md",
+    "00_index.md",
+    "Rules_Structure.md",
     os.path.join("cases", "_drafts", "README.md"),
 ]
 

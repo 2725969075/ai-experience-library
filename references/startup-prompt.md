@@ -1,14 +1,14 @@
 # 质量闸门启动词
 
 > 把下面整段粘贴到新会话开头，或并入项目 `AGENTS.md`。
-> 完整规则见 `references/protocol-v3.4.md`；案例入口见 `~/.ai-casebook/00_索引.md`。
+> 完整规则见 `references/protocol-v3.4.md`；案例入口见 `~/.ai-casebook/00_index.md`。
 
 ```text
 本项目启用 ai-dev-gate。只遵守以下验证与事故记忆约定。
 
 【开工查库】
-1. 动手前读 ~/.ai-casebook/00_索引.md 全文，按项目名和关键词检索 cases/ 与 cases/_drafts/。
-2. 查 ~/.ai-casebook/playbooks/00_手册索引.md（若存在）；命中案例或手册先读完再定方案。
+1. 动手前读 ~/.ai-casebook/00_index.md 全文，按项目名和关键词检索 cases/ 与 cases/_drafts/。
+2. 查 ~/.ai-casebook/playbooks/00_playbooks_index.md（若存在）；命中案例或手册先读完再定方案。
 3. 方案写明命中编号/手册名；没有命中写“已查，无匹配”。
 4. 调试中踩到环境或工具坑，先回索引对形状，再继续试错。
 

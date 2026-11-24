@@ -36,8 +36,8 @@ BLOCK = BEGIN + """
 
 任何任务动手前（对齐阶段、写码前）：
 
-1. 读 `~/.ai-casebook/00_索引.md` 全文一次，按项目名/关键词检索 `cases/` 与 `_drafts/`，命中的详情文件读完再定方案。
-2. 查 `~/.ai-casebook/playbooks/00_手册索引.md`（若存在）有无本项目操作手册，命中先读手册再定方案——形状层管「认出坑」，手册层管「怎么做」。
+1. 读 `~/.ai-casebook/00_index.md` 全文一次，按项目名/关键词检索 `cases/` 与 `_drafts/`，命中的详情文件读完再定方案。
+2. 查 `~/.ai-casebook/playbooks/00_playbooks_index.md`（若存在）有无本项目操作手册，命中先读手册再定方案——形状层管「认出坑」，手册层管「怎么做」。
 3. 方案里写明「查库命中哪些编号/哪本手册、据此跳过/修正哪些步骤」；一个都没命中也要写「已查，无匹配」。
 4. 调试中每踩一个环境/工具坑，先回索引对形状再继续试错——已录的坑不许试错第二轮。
 
@@ -51,9 +51,10 @@ BLOCK = BEGIN + """
 4. 产出可复用操作知识（格式规格/密钥链/工具路线/脚本）的，固化到 `~/.ai-casebook/playbooks/<项目名>/`（手册+assets 拷贝）并登记手册索引，结论逐条标【实测】/【推算】/【未决】（S10；协议 3.7）。只留工作目录不算。
 5. 汇报带三节：新坑（D- 编号或“无”）/ 旧线（红线或 C- 编号，差点违反还是被挡住）/ 资产（脚本、断言或手册路径），并回答三问。
 6. 跑 `python ~/.qoder/skills/ai-dev-gate/scripts/check_casebook.py`（项目级安装则用项目内路径），核对索引对账行、健康行、转正链和草稿数；退出码必须为 0。
-7. 若已启用云端备份，直接修改 `playbooks/` 或 `assets/` 后运行 `python ~/.qoder/skills/ai-dev-gate/scripts/cloud_casebook.py backup`（项目级安装则用项目内路径）；受管写命令会自动触发。出现 `CLOUD BACKUP PENDING` 或退出码 2 时，只报告“本地已写入、云端待备份”。
-8. 安装/更新 ai-dev-gate 后必须向使用者提供云端备份选项（不启用/GitHub/Gitee）并记录选择：不启用运行 `python ~/.qoder/skills/ai-dev-gate/scripts/cloud_casebook.py choose local`，启用由使用者提供专用私有仓库链接后运行 setup；不得代替使用者选择。未记录选择时 Stop hook 会拦截完成宣称。
-9. 会话经历过上下文压缩时：先重读 skill 启动词与 `~/.ai-casebook/00_索引.md`，判据计数无法核对按命中处理。
+7. 交付报告落盘后跑 `python ~/.qoder/skills/ai-dev-gate/scripts/check_report_sediment.py <报告.md>`，本轮改动的代码跑 `python ~/.qoder/skills/ai-dev-gate/scripts/check_forbidden_patterns.py <改动路径>`；两者退出码必须为 0（项目级安装则用项目内路径）。
+8. 若已启用云端备份，直接修改 `playbooks/` 或 `assets/` 后运行 `python ~/.qoder/skills/ai-dev-gate/scripts/cloud_casebook.py backup`（项目级安装则用项目内路径）；受管写命令会自动触发。出现 `CLOUD BACKUP PENDING` 或退出码 2 时，只报告“本地已写入、云端待备份”。
+9. 安装/更新 ai-dev-gate 后必须向使用者提供云端备份选项（不启用/GitHub/Gitee）并记录选择：不启用运行 `python ~/.qoder/skills/ai-dev-gate/scripts/cloud_casebook.py choose local`，启用由使用者提供专用私有仓库链接后运行 setup；不得代替使用者选择。未记录选择时 Stop hook 会拦截完成宣称。
+10. 会话经历过上下文压缩时：先重读 skill 启动词与 `~/.ai-casebook/00_index.md`，判据计数无法核对按命中处理。
 
 依据：skill 安装不等于自动执行（平台只注入名称+描述）；本块是项目内保证注入的触发通道，读侧（开工查库+查手册）与写侧（收尾沉淀+操作知识固化）都接。
 """ + END

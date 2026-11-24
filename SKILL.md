@@ -28,8 +28,8 @@ when_to_use: 开工前查案例库和操作手册；完成宣称前做真实验�
 
 ### 1. 开工查库
 
-1. 读 `~/.ai-casebook/00_索引.md` 全文，按项目名和关键词检索 `cases/` 与 `cases/_drafts/`。
-2. 读 `~/.ai-casebook/playbooks/00_手册索引.md`（若存在），查本项目操作手册。
+1. 读 `~/.ai-casebook/00_index.md` 全文，按项目名和关键词检索 `cases/` 与 `cases/_drafts/`。
+2. 读 `~/.ai-casebook/playbooks/00_playbooks_index.md`（若存在），查本项目操作手册。
 3. 命中后先读对应案例详情或手册，再定方案。
 4. 方案写明命中编号/手册名；没有命中就写“已查，无匹配”。
 5. 调试中踩到环境或工具坑，先回索引对形状，再继续试错。
@@ -63,7 +63,7 @@ when_to_use: 开工前查案例库和操作手册；完成宣称前做真实验�
 2. 汇报必须带“新坑 / 旧线 / 资产”三节。
 3. 命中触发条件时，先查正式索引和草稿区；同形状草稿用 `manage_casebook.py hit --note` 累计次数，新形状用 `create` 建草稿并计 1，未命中写“无”，禁凑数。
 4. 草稿第 2 次命中仍为草稿，第 3 次由脚本自动转正；不足 3 次由人工 `promote` 或 `discard`，旧草稿不猜历史次数。
-5. 产出可复用操作知识时，固化到 `playbooks/<项目名>/手册.md` 和 `assets/`，登记手册索引。
+5. 产出可复用操作知识时，固化到 `playbooks/<项目名>/manual.md` 和 `assets/`，登记手册索引。
 6. 更新索引对账行、健康行、转正链和草稿数，运行 `python scripts/check_casebook.py`。
 7. 启用云端备份后，直接修改 `playbooks/` 或 `assets/` 时必须运行 `python scripts/cloud_casebook.py backup`；受管写命令会自动触发。出现 `CLOUD BACKUP PENDING` 或退出码 2 时，只能报告“本地已写入、云端待备份”，不得报告全部完成。
 
@@ -110,6 +110,7 @@ python scripts/cloud_casebook.py restore --dry-run
 python scripts/cloud_casebook.py restore --yes
 python scripts/check_all.py
 python scripts/check_casebook.py
+python scripts/migrate_casebook_ascii.py --casebook <旧中文案例库> --dry-run
 python scripts/check_report_sediment.py <report.md>
 python scripts/check_forbidden_patterns.py <path>
 python scripts/check_skill.py

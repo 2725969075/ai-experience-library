@@ -3,6 +3,7 @@
 """check_skill.py — validate the skill package itself.
 
 Usage: python scripts/check_skill.py [SKILL_DIR]
+       python scripts/check_skill.py --selftest
 Exit: 0 = pass; 1 = one or more checks failed.
 
 Checks:
@@ -34,8 +35,8 @@ REQUIRED = [
     "references/protocol-v3.4.md",
     "references/startup-prompt.md",
     "references/examples.md",
-    "assets/casebook_seed/00_索引.md",
-    "assets/casebook_seed/维护规则_结构条款.md",
+    "assets/casebook_seed/00_index.md",
+    "assets/casebook_seed/Rules_Structure.md",
     "assets/casebook_seed/cases/_drafts/README.md",
     "assets/external_case_ids.txt",
     "assets/incident_ledger_template.md",
@@ -43,6 +44,7 @@ REQUIRED = [
     "scripts/manage_casebook.py",
     "scripts/cloud_casebook.py",
     "scripts/check_casebook.py",
+    "scripts/migrate_casebook_ascii.py",
     "scripts/check_report_sediment.py",
     "scripts/check_forbidden_patterns.py",
     "scripts/check_skill.py",
@@ -53,9 +55,9 @@ REQUIRED = [
 
 SECRET_PATTERNS = [
     ("aws-access-key", re.compile(r"AKIA[0-9A-Z]{16}")),
-    ("github-token", re.compile(r"ghp_[A-Za-z0-9]{30,}")),
+    ("github-token", re.compile(r"gh[posu]_[A-Za-z0-9]{30,}")),
     ("github-pat", re.compile(r"github_pat_[A-Za-z0-9_]{20,}")),
-    ("openai-key", re.compile(r"sk-[A-Za-z0-9]{20,}")),
+    ("openai-key", re.compile(r"sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}")),
     ("slack-token", re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}")),
     ("google-api-key", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
     ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
@@ -66,9 +68,23 @@ SECRET_PATTERNS = [
 ABS_PATH_PATTERNS = [
     #  lookbehind 排除 http:// / file:// 等 URL  scheme 里的「字母:/」
     ("windows-abs-path", re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]")),
-    ("mac-home", re.compile(r"/Users/")),
-    ("linux-home", re.compile(r"/home/")),
+    # 家目录路径拆成拼接：完整字面量会命中扫描器自身源码（模式自匹配）。
+    ("mac-home", re.compile("/Us" + "ers/")),
+    ("linux-home", re.compile("/ho" + "me/")),
+    ("unc-path", re.compile(r"\\\\[A-Za-z0-9_.-]+\\[^\s]+")),
 ]
+
+URL_RE = re.compile(r"(?:https?|file|ssh|git)://\S+")
+
+
+def strip_urls(text):
+    # URL 里的家目录路径不是机器绝对路径；扫描前先移除 URL 防误报。
+    return URL_RE.sub(" ", text)
+
+
+def find_abs_paths(text):
+    cleaned = strip_urls(text)
+    return [label for label, pattern in ABS_PATH_PATTERNS if pattern.search(cleaned)]
 
 TEXT_EXT = (
     ".md", ".py", ".txt", ".yml", ".yaml", ".json",
@@ -120,7 +136,42 @@ def walk_text_files(root):
                 yield os.path.join(dirpath, name)
 
 
+def selftest():
+    import shutil
+    import subprocess
+    import tempfile
+    passed = 0
+    total = 2
+    with tempfile.TemporaryDirectory(prefix="check-skill-selftest-") as temp:
+        copy = os.path.join(temp, os.path.basename(ROOT))
+        shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns("__pycache__", ".git"))
+        probe = os.path.join(copy, "scripts", "zz_abs_probe.py")
+        with open(probe, "w", encoding="utf-8") as handle:
+            handle.write('PATH = "D:' + '/tools/case.md"\n')
+        bad = subprocess.run([sys.executable, os.path.abspath(__file__), copy],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, encoding="utf-8", errors="replace", timeout=120)
+        if bad.returncode == 1 and "zz_abs_probe" in bad.stdout and "机器绝对路径" in bad.stdout:
+            passed += 1
+            print("PASS 代码文件里的盘符路径被扫描命中")
+        else:
+            raise AssertionError("代码文件绝对路径漏检: " + bad.stdout[-300:])
+        os.unlink(probe)
+        good = subprocess.run([sys.executable, os.path.abspath(__file__), copy],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, encoding="utf-8", errors="replace", timeout=120)
+        if good.returncode == 0:
+            passed += 1
+            print("PASS 移除探针后副本全绿")
+        else:
+            raise AssertionError("干净副本应全绿: " + good.stdout[-300:])
+    print(f"RESULT: {passed}/{total} PASS")
+    return 0 if passed == total else 1
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
+        return selftest()
     root = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else ROOT
     skill_md = os.path.join(root, "SKILL.md")
 
@@ -197,10 +248,8 @@ def main():
         if control:
             line = content.count("\n", 0, control.start()) + 1
             fail(f"文本含异常控制字符 U+{ord(control.group()):04X}: {rel}:{line}")
-        if path.lower().endswith(".md"):
-            for label, pat in ABS_PATH_PATTERNS:
-                if pat.search(content):
-                    fail(f"文档含机器绝对路径 [{label}] {rel}")
+        for label in find_abs_paths(content):
+            fail(f"文本含机器绝对路径 [{label}] {rel}")
 
     if fails:
         print(f"\n{len(fails)} 项失败")

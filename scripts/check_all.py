@@ -17,7 +17,9 @@ ROOT = os.path.dirname(HERE)
 
 CHECKS = [
     ("skill structure", [sys.executable, "scripts/check_skill.py"]),
-    ("casebook ledger", [sys.executable, "scripts/check_casebook.py"]),
+    ("skill scanner", [sys.executable, "scripts/check_skill.py", "--selftest"]),
+    ("casebook ledger", [sys.executable, "scripts/check_casebook.py", "--selftest"]),
+    ("ascii migration", [sys.executable, "scripts/migrate_casebook_ascii.py", "--selftest"]),
     ("draft auto-promotion", [sys.executable, "scripts/manage_casebook.py", "--selftest"]),
     ("cloud casebook", [sys.executable, "scripts/cloud_casebook.py", "--selftest"]),
     ("empty casebook seed", [sys.executable, "scripts/check_casebook.py", "--casebook", "assets/casebook_seed"]),

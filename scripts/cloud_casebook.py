@@ -21,7 +21,7 @@ import tempfile
 import time
 from pathlib import Path, PurePosixPath
 
-from check_skill import ABS_PATH_PATTERNS, SECRET_PATTERNS, TEXT_EXT
+from check_skill import SECRET_PATTERNS, find_abs_paths
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -35,13 +35,18 @@ DEFAULT_CONFIG = str(Path.home() / ".ai-dev-gate" / "cloud.json")
 MARKER_NAME = ".ai-dev-gate-backup.json"
 MARKER_FORMAT = "ai-dev-gate-casebook-v1"
 DEFAULT_BRANCH = "ai-dev-gate-casebook"
-GIT_TIMEOUT = 20
+_timeout_raw = os.environ.get("AI_DEV_GATE_GIT_TIMEOUT", "20")
+if not _timeout_raw.isdigit() or int(_timeout_raw) < 1:
+    raise SystemExit("AI_DEV_GATE_GIT_TIMEOUT 必须是正整数秒数")
+GIT_TIMEOUT = int(_timeout_raw)
 EXCLUDED_DIRS = {".git", "__pycache__"}
 EXCLUDED_FILES = {".DS_Store", "Thumbs.db", "desktop.ini"}
 SENSITIVE_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
 SENSITIVE_NAMES = {"id_rsa", "id_ed25519", "credentials.json"}
 EXTRA_PRIVACY_PATTERNS = [
-    ("mobile-phone", re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")),
+    ("mobile-phone", re.compile(r"(?<!\d)(?:\+86[- ]?)?1[3-9]\d{9}(?!\d)")),
+    ("id-card", re.compile(
+        r"(?<!\d)\d{6}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx](?!\d)")),
     ("email", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")),
     ("private-ip", re.compile(r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b")),
 ]
@@ -65,6 +70,11 @@ def utc_now():
 
 def compact_error(text):
     text = re.sub(r"https?://[^\s/@]+:[^\s/@]+@", "https://<redacted>@", text)
+    text = re.sub(r"https?://[^\s/@]+@", "https://<redacted>@", text)
+    text = re.sub(r"\b(?:ghp|gho|ghs|ghu|github_pat)_[A-Za-z0-9_]+\b", "<redacted-token>", text)
+    text = re.sub(r"\bsk-[A-Za-z0-9_-]{16,}\b", "<redacted-key>", text)
+    text = re.sub(r"(?i)\b(token|password|passwd|pwd|secret|api[_-]?key)([=:]\s*)[^\s&\"']+",
+                  r"\1\2<redacted>", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text[:1200]
 
@@ -212,7 +222,12 @@ def config_path(args):
 
 
 def state_path(config_file):
-    return str(Path(config_file).with_name("state.json"))
+    # 状态文件随配置文件名派生，避免同目录多配置共享 state 导致冲突检查被跳过；
+    # 默认配置 cloud.json 保留旧名 state.json，兼容既有安装。
+    path = Path(config_file)
+    if path.name == "cloud.json":
+        return str(path.with_name("state.json"))
+    return str(path.with_name(path.name + ".state.json"))
 
 
 def load_config(path):
@@ -265,6 +280,7 @@ def exclusive_lock(path, timeout=10):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     handle = open(path, "a+b")
+    acquired = False
     try:
         if os.name == "nt":
             import msvcrt
@@ -277,6 +293,7 @@ def exclusive_lock(path, timeout=10):
             while True:
                 try:
                     msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    acquired = True
                     break
                 except OSError:
                     if time.monotonic() >= deadline:
@@ -288,6 +305,7 @@ def exclusive_lock(path, timeout=10):
             while True:
                 try:
                     fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    acquired = True
                     break
                 except OSError:
                     if time.monotonic() >= deadline:
@@ -296,13 +314,15 @@ def exclusive_lock(path, timeout=10):
         yield
     finally:
         try:
-            if os.name == "nt":
-                import msvcrt
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            # 未持锁时不得解锁：对未锁区域解锁会抛 PermissionError，掩盖真实的锁竞争错误。
+            if acquired:
+                if os.name == "nt":
+                    import msvcrt
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
         finally:
             handle.close()
 
@@ -358,10 +378,9 @@ def scan_privacy(root):
         for label, pattern in SECRET_PATTERNS + EXTRA_PRIVACY_PATTERNS:
             if pattern.search(text):
                 issues.append(f"{rel}: 疑似{label}")
-        if path.suffix.lower() in TEXT_EXT:
-            for label, pattern in ABS_PATH_PATTERNS:
-                if pattern.search(text):
-                    issues.append(f"{rel}: 机器绝对路径（{label}）")
+        # 机器路径扫描不限扩展名：白名单外的沉默不是干净（.log/.vue/无扩展名都查）。
+        for label in find_abs_paths(text):
+            issues.append(f"{rel}: 机器绝对路径（{label}）")
     return issues
 
 
@@ -472,9 +491,14 @@ def ensure_remote_compatible(worktree, target, subdir, head, state, local_digest
         if target_files or not subdir:
             raise ConflictError("远端分支已有内容但缺少本 Skill 的备份标记；拒绝覆盖，请使用专用分支或子目录")
         return False
+    previous = state.get("last_commit")
+    if previous == head:
+        # 远端是本机上次快照，将被本地已验证快照整体替换；
+        # 旧布局备份（如 ASCII 迁移前的中文文件名）不参与新版账目判定。
+        remote_digest, _, _ = snapshot_digest(target)
+        return remote_digest == local_digest
     check_casebook(target)
     remote_digest, _, _ = snapshot_digest(target)
-    previous = state.get("last_commit")
     if previous and head != previous:
         if remote_digest == local_digest:
             return True
@@ -546,11 +570,15 @@ def backup_casebook(casebook, config_file):
     with exclusive_lock(os.path.join(state_dir, "cloud.lock")):
         state = load_state(state_file)
         try:
-            check_casebook(casebook)
-            count = require_private(casebook)
-            local_digest, count, total = snapshot_digest(casebook)
-            head = remote_head(config["repo"], config["branch"])
             with tempfile.TemporaryDirectory(prefix="backup-", dir=state_dir) as temp:
+                # 先冻结快照：账目、隐私扫描、digest 与上传全部针对同一份字节，
+                # 扫描之后的并发写入不会绕过隐私闸门进入远端。
+                snapshot = os.path.join(temp, "snapshot")
+                copy_snapshot(casebook, snapshot)
+                check_casebook(snapshot)
+                count = require_private(snapshot)
+                local_digest, count, total = snapshot_digest(snapshot)
+                head = remote_head(config["repo"], config["branch"])
                 worktree = os.path.join(temp, "worktree")
                 prepare_worktree(worktree, config["repo"], config["branch"], head)
                 target = target_path(worktree, config["subdir"])
@@ -560,7 +588,7 @@ def backup_casebook(casebook, config_file):
                     print(f"CLOUD ALREADY MATCHED commit={head} files={count}")
                     return updated
                 clear_target(worktree, target, config["subdir"])
-                copy_snapshot(casebook, target)
+                copy_snapshot(snapshot, target)
                 write_marker(target, config["branch"], config["subdir"])
                 commit = commit_snapshot(worktree, config["branch"])
                 if commit is None:
@@ -807,7 +835,7 @@ def seed_remote(remote, branch, files):
 
 def selftest():
     passed = 0
-    total = 28
+    total = 47
 
     def check(condition, label):
         nonlocal passed
@@ -850,15 +878,148 @@ def selftest():
 
         probe = root / "probe"
         probe.mkdir()
-        (probe / "tool.js").write_text("const ADB = 'D:/tools/adb.exe';", encoding="utf-8")
+
+        def sample_path(drive, sep, *parts):
+            # 拼接构造样本：完整盘符路径字面量会命中包自身的绝对路径扫描。
+            return drive + ":" + sep + sep.join(parts)
+
+        (probe / "tool.js").write_text(
+            "const ADB = '" + sample_path("D", "/", "tools", "adb.exe") + "';", encoding="utf-8")
         check(any("tool.js" in item and "机器绝对路径" in item for item in scan_privacy(probe)),
               ".js 正斜杠盘符路径被隐私扫描命中")
         (probe / "tool.js").unlink()
-        (probe / "doc.md").write_text("路径 `D:\\tools\\adb.exe`", encoding="utf-8")
+        (probe / "doc.md").write_text(
+            "路径 `" + sample_path("D", "\\", "tools", "adb.exe") + "`", encoding="utf-8")
         check(any("doc.md" in item for item in scan_privacy(probe)),
               "反斜杠盘符路径仍被命中")
         (probe / "doc.md").write_text("see http://example.com/a and file:///sdcard/x", encoding="utf-8")
         check(not scan_privacy(probe), "URL 与 file:// 不误报机器路径")
+        (probe / "doc.md").unlink()
+        (probe / "run.log").write_text(
+            "路径 " + sample_path("D", "\\", "tools", "case.md") + "\n", encoding="utf-8")
+        (probe / "page.vue").write_text(
+            "const p = '" + sample_path("D", "/", "tools", "case.md") + "';\n", encoding="utf-8")
+        check(any("run.log" in i and "机器绝对路径" in i for i in scan_privacy(probe))
+              and any("page.vue" in i for i in scan_privacy(probe)),
+              "白名单外扩展名（.log/.vue）的机器路径不再漏检")
+        (probe / "run.log").unlink()
+        (probe / "page.vue").unlink()
+        (probe / "url.md").write_text("参见 https://example.com/home/x 与 https://x.com/Users/a\n",
+                                     encoding="utf-8")
+        check(not scan_privacy(probe), "URL 内家目录路径不误报")
+        (probe / "url.md").unlink()
+
+        for prefix in ("gho_", "ghs_", "ghu_"):
+            (probe / "tok.md").write_text("token" + ": " + prefix + "D" * 40, encoding="utf-8")
+            check(any("tok.md" in i and "github-token" in i for i in scan_privacy(probe)),
+                  f"{prefix} 令牌不再漏检")
+        (probe / "tok.md").unlink()
+        (probe / "key.md").write_text(
+            "key: sk-ant-api03-" + "E" * 40 + "\nkey: sk-proj-" + "F" * 40, encoding="utf-8")
+        check(any("key.md" in i and "openai-key" in i for i in scan_privacy(probe)),
+              "sk-ant-/sk-proj- 带连字符密钥不再漏检")
+        (probe / "key.md").unlink()
+        (probe / "phone.md").write_text("联系电话 +8613812345678\n备用 13812345678\n", encoding="utf-8")
+        check(any("phone.md" in i and "mobile-phone" in i for i in scan_privacy(probe)),
+              "+86 前缀手机号不再被 lookbehind 挡住")
+        (probe / "phone.md").unlink()
+        (probe / "id.md").write_text("身份证 11010119900307851X\n", encoding="utf-8")
+        check(any("id.md" in i and "id-card" in i for i in scan_privacy(probe)),
+              "身份证号不再漏检")
+        (probe / "id.md").unlink()
+        (probe / "unc.md").write_text(
+            "共享目录 " + "\\\\" + "fileserver" + "\\" + "share" + "\\" + "案例.md\n",
+            encoding="utf-8")
+        check(any("unc.md" in i and "unc-path" in i for i in scan_privacy(probe)),
+              "UNC 路径不再漏检")
+        (probe / "unc.md").unlink()
+        (probe / "neg.md").write_text("订单号 123456789012345678 与 sk-short 不算密钥\n", encoding="utf-8")
+        check(not scan_privacy(probe), "非证件事务号与短 sk- 串不误报")
+        (probe / "neg.md").unlink()
+
+        token = "ghp_" + "B" * 30
+        redacted = compact_error(
+            f"fatal: unable to access 'https://{token}@github.com/a/b.git/': err "
+            f"token={token} sk-{'c' * 24}")
+        check(token not in redacted and "sk-" + "c" * 24 not in redacted
+              and "<redacted>" in redacted,
+              "compact_error 脱敏 token@host 与 token=/sk- 形态")
+
+        check(os.path.basename(state_path(str(root / "x" / "cloudA.json"))) != "state.json"
+              and state_path(str(root / "x" / "cloudA.json")) != state_path(str(root / "x" / "cloudB.json"))
+              and os.path.basename(state_path(str(root / "x" / "cloud.json"))) == "state.json",
+              "state 文件名随配置派生且默认配置兼容旧名")
+
+        lockfile = root / "nested.lock"
+        with exclusive_lock(lockfile):
+            try:
+                with exclusive_lock(lockfile, timeout=0.3):
+                    raise AssertionError("嵌套加锁未拒绝")
+            except CloudError as error:
+                check("正在运行" in str(error), "锁竞争报业务错误而非 PermissionError")
+
+        inj_remote = root / "inject.git"
+        inj_book = root / "inject-book"
+        init_bare(inj_remote)
+        init_temp_casebook(inj_book)
+        inj_cfg = root / "inject-state" / "cloud.json"
+        save_config(inj_cfg, make_test_config(inj_remote, "main"))
+        orig_remote_head = remote_head
+
+        def injecting_remote_head(repo, branch_name):
+            (inj_book / "cases" / "_drafts" / "leaked.md").write_text(
+                "token: " + "ghp_" + "C" * 30, encoding="utf-8")
+            return orig_remote_head(repo, branch_name)
+
+        globals()["remote_head"] = injecting_remote_head
+        try:
+            backup_casebook(str(inj_book), str(inj_cfg))
+        finally:
+            globals()["remote_head"] = orig_remote_head
+        clone_repo(inj_remote, root / "verify-inject", "main")
+        check(not (root / "verify-inject" / "cases" / "_drafts" / "leaked.md").exists(),
+              "扫描后注入的密钥文件不进入远端（扫描与上传同一快照）")
+
+        legacy_remote = root / "legacy.git"
+        legacy_book = root / "legacy-book"
+        init_bare(legacy_remote)
+        init_temp_casebook(legacy_book)
+        legacy_cfg = root / "legacy-state" / "cloud.json"
+        save_config(legacy_cfg, make_test_config(legacy_remote, "main"))
+        backup_casebook(str(legacy_book), str(legacy_cfg))
+        legacy_wt = root / "legacy-wt"
+        legacy_head = remote_head(str(legacy_remote), "main")
+        prepare_worktree(str(legacy_wt), str(legacy_remote), "main", legacy_head)
+        import migrate_casebook_ascii as mig
+        reverse = {new: old for old, new in mig.TOKEN_MAP.items()}
+        for path in legacy_wt.rglob("*.md"):
+            text = path.read_text(encoding="utf-8")
+            for new, old in reverse.items():
+                text = text.replace(new, old)
+            path.write_text(text, encoding="utf-8")
+        (legacy_wt / "00_index.md").rename(legacy_wt / "00_索引.md")
+        (legacy_wt / "Rules_Structure.md").rename(legacy_wt / "维护规则_结构条款.md")
+        commit_snapshot(str(legacy_wt), "main")
+        run_git(["push", "origin", "main"], cwd=str(legacy_wt))
+        legacy_state_file = state_path(str(legacy_cfg))
+        legacy_state = load_state(legacy_state_file)
+        legacy_head_now = remote_head(str(legacy_remote), "main")
+        legacy_state["last_commit"] = "0" * 40
+        save_state(legacy_state_file, legacy_state)
+        try:
+            backup_casebook(str(legacy_book), str(legacy_cfg))
+            raise AssertionError("他设备旧布局变更未走严格校验")
+        except CloudError as error:
+            check("账目校验失败" in str(error), "他设备变更的旧布局远端仍走严格账目校验")
+        legacy_state["last_commit"] = legacy_head_now
+        save_state(legacy_state_file, legacy_state)
+        legacy_result = backup_casebook(str(legacy_book), str(legacy_cfg))
+        check(legacy_result["status"] == "synced",
+              "旧布局远端（本机上次快照）不阻塞迁移后备份")
+        clone_repo(legacy_remote, root / "verify-legacy", "main")
+        check((root / "verify-legacy" / "00_index.md").is_file()
+              and not (root / "verify-legacy" / "00_索引.md").exists(),
+              "迁移后备份把远端替换为 ASCII 布局")
 
         first = backup_casebook(str(casebook), str(config_file))
         head1 = remote_head(str(remote), branch)
@@ -868,7 +1029,7 @@ def selftest():
         check(second["last_commit"] == head1 and remote_head(str(remote), branch) == head1,
               "重复备份不产生空提交")
 
-        rules = casebook / "维护规则_结构条款.md"
+        rules = casebook / "Rules_Structure.md"
         rules.write_text(rules.read_text(encoding="utf-8") + "\ncloud test change\n", encoding="utf-8")
         third = backup_casebook(str(casebook), str(config_file))
         check(third["last_commit"] != head1, "案例库变更生成新提交")
@@ -922,7 +1083,7 @@ def selftest():
 
         other = root / "other"
         clone_repo(remote, other, branch)
-        other_rules = other / "维护规则_结构条款.md"
+        other_rules = other / "Rules_Structure.md"
         other_rules.write_text(other_rules.read_text(encoding="utf-8") + "\nremote change\n", encoding="utf-8")
         remote_change = commit_all(other, "remote change")
         run_git(["push", "origin", branch], cwd=str(other))
@@ -958,7 +1119,7 @@ def selftest():
         backup_casebook(str(subdir_book), str(subdir_config))
         clone_repo(subdir_remote, root / "subdir-verify", branch)
         check((root / "subdir-verify" / "README.md").read_text(encoding="utf-8") == "unrelated"
-              and (root / "subdir-verify" / "casebook" / "00_索引.md").is_file(),
+              and (root / "subdir-verify" / "casebook" / "00_index.md").is_file(),
               "指定子目录备份不覆盖仓库其他文件")
 
         manage_book = root / "manage-book"
@@ -1019,6 +1180,24 @@ def selftest():
         unconfigured = backup_casebook(str(casebook), str(root / "absent2" / "cloud.json"))
         check(unconfigured["status"] == "not_configured",
             "未配置 backup 仍本地放行不报错")
+
+        probe_code = ("import sys; sys.path.insert(0, r'" + HERE + "'); "
+                      "import cloud_casebook as c; print(c.GIT_TIMEOUT)")
+        probe_env = os.environ.copy()
+        probe_env["AI_DEV_GATE_GIT_TIMEOUT"] = "3"
+        override = subprocess.run([sys.executable, "-c", probe_code],
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True, encoding="utf-8", errors="replace",
+                                  env=probe_env, timeout=30)
+        check(override.returncode == 0 and override.stdout.strip() == "3",
+              "git 超时可经 AI_DEV_GATE_GIT_TIMEOUT 调整")
+        probe_env["AI_DEV_GATE_GIT_TIMEOUT"] = "abc"
+        invalid = subprocess.run([sys.executable, "-c", probe_code],
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 text=True, encoding="utf-8", errors="replace",
+                                 env=probe_env, timeout=30)
+        check(invalid.returncode != 0 and "正整数" in invalid.stdout,
+              "非法超时值显式报错而非静默兜底")
 
     print(f"RESULT: {passed}/{total} PASS")
     return 0 if passed == total else 1

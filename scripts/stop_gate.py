@@ -24,7 +24,11 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-CLAIM_WORDS = ("已修复", "验证通过", "测试全绿", "全绿", "修复完成", "修改完成")
+CLAIM_WORDS = ("已修复", "验证通过", "测试全绿", "全绿", "修复完成", "修改完成",
+               "修好了", "已经修好", "搞定了", "问题解决了", "修复完毕")
+# 明确声明本轮非完成汇报的讨论语境；与强宣称词同时出现时不排除（防借讨论语境夹带宣称）。
+DISCUSSION_MARKERS = ("只是解释", "只是讨论", "只是审查", "没有改动文件", "未改动文件",
+                      "不修改文件", "没有修改文件", "本轮没有改动", "纯问答")
 SECTIONS = ("新坑", "旧线", "资产")
 DEFAULT_CONFIG = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "cloud.json")
 SECTION_REMINDER = (
@@ -53,12 +57,25 @@ def choice_recorded():
     return bool(config.get("repo")) or config.get("choice") in ("local", "github", "gitee")
 
 
+STRONG_CLAIMS = ("已修复", "验证通过", "修复完成", "修改完成", "修好了", "已经修好",
+                 "搞定了", "问题解决了", "修复完毕")
+
+
+def has_completion_claim(msg):
+    """两道闸共用：强宣称词直接命中；弱宣称词（全绿/测试全绿）在明确讨论语境中不算宣称。"""
+    if any(w in msg for w in STRONG_CLAIMS):
+        return True
+    if any(w in msg for w in CLAIM_WORDS) and not any(m in msg for m in DISCUSSION_MARKERS):
+        return True
+    return False
+
+
 def evaluate(payload, choice=None):
     """返回 (exit_code, stderr_text)。choice=None 时读本机选择记录。"""
     if payload.get("stop_hook_active"):
         return 0, ""
     msg = payload.get("last_assistant_message") or ""
-    if not any(w in msg for w in CLAIM_WORDS):
+    if not has_completion_claim(msg):
         return 0, ""
     if choice is None:
         choice = choice_recorded()
@@ -85,6 +102,10 @@ def selftest():
         ("带三节但无选择记录→拦截", {"last_assistant_message": full}, False, 2, "云端备份选择"),
         ("无宣称且无选择→放行", {"last_assistant_message": "这个函数的作用是排序。"}, False, 0, None),
         ("缺三节且无选择→双问题拦截", {"last_assistant_message": "已修复，闸门绿。"}, False, 2, "云端备份选择"),
+        ("口语宣称缺三节→拦截", {"last_assistant_message": "已经修好了，测试都过了。"}, True, 2, "新坑"),
+        ("搞定式宣称缺三节→拦截", {"last_assistant_message": "问题搞定了，跑了一遍没报错。"}, True, 2, "新坑"),
+        ("讨论语境弱宣称→放行", {"last_assistant_message": "本轮只是解释代码：check_all 自测全绿，没有改动文件。"}, True, 0, None),
+        ("讨论语境夹带强宣称→仍拦截", {"last_assistant_message": "只是解释一下：已修复。"}, True, 2, "新坑"),
     ]
     failed = 0
     for name, payload, choice, want, needle in cases:
