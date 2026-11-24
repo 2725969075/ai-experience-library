@@ -64,12 +64,19 @@ SECRET_PATTERNS = [
 ]
 
 ABS_PATH_PATTERNS = [
-    ("windows-abs-path", re.compile(r"[A-Za-z]:\\")),
+    #  lookbehind 排除 http:// / file:// 等 URL  scheme 里的「字母:/」
+    ("windows-abs-path", re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]")),
     ("mac-home", re.compile(r"/Users/")),
     ("linux-home", re.compile(r"/home/")),
 ]
 
-TEXT_EXT = (".md", ".py", ".txt", ".yml", ".yaml", ".json")
+TEXT_EXT = (
+    ".md", ".py", ".txt", ".yml", ".yaml", ".json",
+    ".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx",
+    ".c", ".h", ".cpp", ".lua", ".sh", ".bash",
+    ".ps1", ".bat", ".cmd", ".toml", ".ini", ".cfg",
+    ".csv", ".xml", ".html", ".css", ".rs", ".go", ".java", ".sql",
+)
 
 fails = []
 

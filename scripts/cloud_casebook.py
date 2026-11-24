@@ -807,7 +807,7 @@ def seed_remote(remote, branch, files):
 
 def selftest():
     passed = 0
-    total = 25
+    total = 28
 
     def check(condition, label):
         nonlocal passed
@@ -847,6 +847,18 @@ def selftest():
             check("隐私检查" in str(error) and remote_head(str(remote), branch) is None,
                   "隐私失败阻止首次上传且不创建远端分支")
         privacy.unlink()
+
+        probe = root / "probe"
+        probe.mkdir()
+        (probe / "tool.js").write_text("const ADB = 'D:/tools/adb.exe';", encoding="utf-8")
+        check(any("tool.js" in item and "机器绝对路径" in item for item in scan_privacy(probe)),
+              ".js 正斜杠盘符路径被隐私扫描命中")
+        (probe / "tool.js").unlink()
+        (probe / "doc.md").write_text("路径 `D:\\tools\\adb.exe`", encoding="utf-8")
+        check(any("doc.md" in item for item in scan_privacy(probe)),
+              "反斜杠盘符路径仍被命中")
+        (probe / "doc.md").write_text("see http://example.com/a and file:///sdcard/x", encoding="utf-8")
+        check(not scan_privacy(probe), "URL 与 file:// 不误报机器路径")
 
         first = backup_casebook(str(casebook), str(config_file))
         head1 = remote_head(str(remote), branch)
