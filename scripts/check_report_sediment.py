@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""S12 交付报告沉淀三节检查。
+"""交付报告沉淀三节检查。
 
 用法：
   python scripts/check_report_sediment.py <report.md> [more.md ...]

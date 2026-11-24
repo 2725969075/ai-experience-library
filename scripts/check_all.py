@@ -18,9 +18,11 @@ ROOT = os.path.dirname(HERE)
 CHECKS = [
     ("skill structure", [sys.executable, "scripts/check_skill.py"]),
     ("casebook ledger", [sys.executable, "scripts/check_casebook.py"]),
+    ("empty casebook seed", [sys.executable, "scripts/check_casebook.py", "--casebook", "assets/casebook_seed"]),
     ("report sediment", [sys.executable, "scripts/check_report_sediment.py", "--selftest"]),
-    ("exemption matrix", [sys.executable, "scripts/verify_exemption.py"]),
     ("forbidden patterns", [sys.executable, "scripts/check_forbidden_patterns.py", "--selftest"]),
+    ("stop hook pipe", [sys.executable, "scripts/stop_gate.py", "--selftest-pipe"]),
+    ("install wiring dry-run", [sys.executable, "scripts/wire_install.py", "--project-root", ROOT, "--dry-run"]),
 ]
 
 

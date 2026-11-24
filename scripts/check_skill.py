@@ -12,8 +12,8 @@ Checks:
   4. SKILL.md body is under 500 lines.
   5. Required open-source and skill files exist; casebook data is external.
   6. No TODO/FIXME placeholders in SKILL.md or README.md.
-  7. No obvious secrets or machine-specific absolute paths in text files.
-  8. Package must not contain the legacy in-package casebook directory.
+  7. No obvious secrets, machine-specific absolute paths, or unexpected control characters.
+  8. Package must not contain the legacy in-package casebook or exemption script.
 """
 import os
 import re
@@ -30,6 +30,7 @@ REQUIRED = [
     "README.md",
     "LICENSE",
     "CONTRIBUTING.md",
+    "CHANGELOG.md",
     "references/protocol-v3.4.md",
     "references/startup-prompt.md",
     "references/examples.md",
@@ -37,13 +38,15 @@ REQUIRED = [
     "assets/casebook_seed/维护规则_结构条款.md",
     "assets/casebook_seed/cases/_drafts/README.md",
     "assets/external_case_ids.txt",
+    "assets/incident_ledger_template.md",
     "scripts/init_casebook.py",
     "scripts/check_casebook.py",
     "scripts/check_report_sediment.py",
-    "scripts/verify_exemption.py",
     "scripts/check_forbidden_patterns.py",
     "scripts/check_skill.py",
     "scripts/check_all.py",
+    "scripts/stop_gate.py",
+    "scripts/wire_install.py",
 ]
 
 SECRET_PATTERNS = [
@@ -100,8 +103,8 @@ def parse_frontmatter(text):
     return data
 
 
-def walk_text_files():
-    for dirpath, dirnames, filenames in os.walk(ROOT):
+def walk_text_files(root):
+    for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in {".git", "__pycache__", ".venv", "node_modules"}]
         for name in filenames:
             if name.lower().endswith(TEXT_EXT):
@@ -160,12 +163,18 @@ def main():
     else:
         ok("包内无案例库目录（已外置）")
 
+    legacy_exemption = os.path.join(root, "scripts", "verify_exemption.py")
+    if os.path.exists(legacy_exemption):
+        fail("轻量任务豁免已移除：包内不应存在 scripts/verify_exemption.py")
+    else:
+        ok("包内无旧豁免脚本")
+
     for rel in ("SKILL.md", "README.md"):
         p = os.path.join(root, rel)
         if os.path.exists(p) and re.search(r"\bTODO\b|\bFIXME\b", read(p)):
             fail(f"{rel} 仍有 TODO/FIXME 占位符")
 
-    for path in walk_text_files():
+    for path in walk_text_files(root):
         rel = os.path.relpath(path, root)
         try:
             content = read(path)
@@ -175,6 +184,10 @@ def main():
         for label, pat in SECRET_PATTERNS:
             if pat.search(content):
                 fail(f"疑似密钥 [{label}] {rel}")
+        control = re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", content)
+        if control:
+            line = content.count("\n", 0, control.start()) + 1
+            fail(f"文本含异常控制字符 U+{ord(control.group()):04X}: {rel}:{line}")
         if path.lower().endswith(".md"):
             for label, pat in ABS_PATH_PATTERNS:
                 if pat.search(content):

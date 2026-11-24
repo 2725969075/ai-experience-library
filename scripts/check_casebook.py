@@ -147,7 +147,7 @@ for f in c_files:
     if cid not in idx_ids:
         fail(f"孤儿文件（索引未登记）: {cid}")
 
-# ---- 4b. 变体小节（S12 落点不可悬空）----
+# ---- 4b. 变体小节（变体落点不可悬空）----
 for f in c_files:
     text = open(f, encoding="utf-8").read()
     if not re.search(r"(?m)^\*变体\*", text):
@@ -179,7 +179,7 @@ if proto_candidates:
         print(f"协议引用: {len(allowed_missing)} 个内置编号本地不存在"
               f"（已按 assets/external_case_ids.txt 放行）")
     # 第 7 项：D- 草稿引用扫描（未转正不可引用；只匹配引用形态，
-    # 协议 9.2 的「已起草 D-001」属提及形态，天然不匹配以下模式）
+    # 「已起草 D-001」属提及形态，天然不匹配以下模式）
     d_tups = re.findall(r"\[案 (D-\d+)\]|依据 (D-\d+)|按 (D-\d+)\b|参照 (D-\d+)", proto)
     d_hit = sorted({g for tup in d_tups for g in tup if g})
     if d_hit:
