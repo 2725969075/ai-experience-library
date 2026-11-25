@@ -269,6 +269,8 @@ python scripts/wire_install.py --project-root <项目根> --dry-run
 python scripts/wire_install.py --project-root <项目根> --with-prompt-hook
 python scripts/stop_gate.py --selftest-pipe
 python scripts/trigger_hint.py --selftest
+python scripts/hook_observe.py --selftest
+python scripts/check_platform.py --selftest
 ```
 
 `check_all.py` 只验证 Skill 自身、案例账目和闸门脚本，不替代目标项目的真实测试、构建或运行验证。
@@ -302,28 +304,33 @@ python scripts/trigger_hint.py --selftest
 - 安装方仍需询问并记录云端选择：不启用运行 `cloud_casebook.py choose local`，启用走 `setup`；不得代替使用者选择。安装副本同步留到 Phase 4 前授权。
 - 恢复必须先验证远端快照；目标已有案例库时先整体移走备份，用户明确加 `--yes` 后才替换。
 
+## 平台触发与真实遵循度（Phase 4）
+
+- Hook 只触发，不改变语义：注入提示/记录事实，不判断值得记、根因、scope，不写案例/索引/同步状态/配置（hook 自己的临时触发计数/观察日志除外），不阻断、不强制格式；SKILL 是唯一语义层。
+- 无 hook 时 SKILL-only 仍可工作；有 hook 时 A/B 决策不变；hook 失败/坏输入 fail-open。
+- 测试只在测试库 + 测试配置 + 临时项目设置；真实库 hook 启用需产品负责人亲自确认；`--with-hooks` 是 legacy 阻断闸门，不进入 Phase 4 记忆触发路径。
+- 真实遵循度记录在 `docs/test/real-adherence-log.md`：query/A/B 三个 0/1 + 证据行；每条样本附证据；query=0/B=0 不设改善目标、不做承诺；记录缺口不惩罚；不作门禁，不改变 A/B 判定。
+
 ## 强制触发通道
 
 本节只讲**接线**，不定义触发；触发以「触发判定」为准。接线解决「规则是否在眼前」，不改变「命中后必须加载」这条要求。
 
-Skill 被安装不等于规则会自动执行。按强度接线：
-
 1. 项目 `AGENTS.md` 写入开工查库、调试第 3 轮强制加载和收尾闸门。
 2. 用户级记忆写入同样的动作口令。
-3. 可选 Stop hook 在完成宣称缺三节或未记录云端备份选择时阻止停止。
-4. 可选 UserPromptSubmit hook 在每轮用户输入后注入一行触发提示，解决长会话和上下文压缩后技能列表不可见的问题。
+3. 可选 `--with-observe-hook`：Stop 事件非阻断观察/提醒；`--with-hooks` 是 legacy 阻断闸门，不用于 Phase 4。
+4. 可选 `--with-prompt-hook`：UserPromptSubmit 每轮注入触发卡。
 
-运行 `python scripts/wire_install.py --project-root <项目根>` 写入项目命令块；只有使用者明确同意后才可加 `--with-hooks` 修改 `settings.json`，加 `--with-prompt-hook` 才会登记 UserPromptSubmit。
+运行 `python scripts/wire_install.py --project-root <项目根>` 写入项目命令块；只有使用者明确同意后才可加 `--with-prompt-hook` 或 `--with-observe-hook` 修改 `settings.json`；真实库 hook 启用需产品负责人单独确认。
 
-hook 只能注入上下文或阻断，不能代替模型调用 Skill；装了 hook 也不等于自动加载已保证。实际是否加载以会话中的 Skill 工具调用为准。
-
-Stop hook 只检查三节关键词和云端选择记录是否存在，不证明案例内容、验证证据或询问本身为真；实质验收仍靠真实证据和 `check_casebook.py`。无法解析或非对象的事件输入按 fail-open 放行（坏输入不阻塞主流程），只在 stderr 留一行提示，这类输入需要人工判断。
+hook 只能注入上下文/记录事实，不阻断、不能代替模型调用 Skill；装了 hook 也不等于自动加载已保证。实际是否加载以会话中的 Skill 工具调用为准。旧 `stop_gate.py`/三节/云端选择阻断属于 legacy，不进入 Phase 4 记忆触发路径；如需保留按项目单独确认。
 
 ## 参考
 
 - `docs/design/phase1-data-contract.md`：Phase 1 v2 数据契约（案例格式/索引/检索/命令/校验）。
 - `docs/design/phase2-reflection-contract.md`：Phase 2 A/B 反思与事件捕获契约（v1.0 基线）。
 - `docs/design/phase3-sync-contract.md`：Phase 3 单向云同步契约（v1.0 基线）。
+- `docs/design/phase4-platform-contract.md`：Phase 4 平台适配/hook/遵循度契约（v1.0 基线）。
+- `docs/test/real-adherence-log.md`：结构化真实遵循度记录（不作门禁）。
 - `references/protocol-v3.4.md`：机器红线、事故触发、沉淀结构与验收细则。
 - `references/startup-prompt.md`：可直接粘贴的短版启动词。
 - `references/examples.md`：假绿、白屏和空库创建案例示例。
@@ -340,3 +347,4 @@ Stop hook 只检查三节关键词和云端选择记录是否存在，不证明�
 - 不承诺平台级确定性自动加载；自动入口是模型识别加接线提示，回归以实际会话为准。
 - Phase 2 不接 hook；A/B 记忆行为是否实际执行属于会话观察项，不以静态规则宣称已自动触发。
 - Phase 3 云同步只承诺脚本退出码/状态标记/重试上限，不承诺远端实时一致；远端是镜像不是备份。
+- Phase 4 hook 只触发，不改变语义；真实库 hook 未启用；遵循度记录不作门禁，不把测试样本当真实遵循证明。

@@ -121,7 +121,16 @@ python scripts/check_all.py --integration --casebook ~/.ai-casebook-test
 
 ---
 
-## 六、边界
+## 七、Hook 实现后同步先行（补充①）
+
+- 2026-11-25，hook/E2E 实现完成后**第一个运行动作**是备份 → 同步 → 零漂移；H/E2E 与遵循度样本都在此之后运行，不留旧包运行窗口。
+- 备份：`~/.qoder/backups/ai-dev-gate-hook-sync-20261125-212154/old-installed`（含 `.git`）。
+- 预同步：源 52 文件 / 安装 50 文件；缺少 2（`scripts/check_platform.py`、`scripts/hook_observe.py`）；内容不同 8（SKILL、Phase 4 契约、遵循度日志、启动词、check_all、sync_memory、trigger_hint、wire_install）；多出 0。
+- 同步后：`PASS [installed] 源包与安装副本一致（52 个文件）`，退出 0；post-sync 日志与 pre-sync 日志保存在该备份目录。
+- 此后才运行 H1~H6 与 E2E；新增遵循度样本记录在同步后的新 SKILL 上。
+- Phase 4 报告/日志写入后还会再同步一次并复核零漂移；最终验收以最后一次为准。
+
+## 八、边界
 
 - 未修改真实案例库、真实 `settings.json`/AGENTS.md、云端配置或远端仓库。
 - 未启用真实库 hook；hook 测试留待契约确认后在测试环境进行。

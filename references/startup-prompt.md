@@ -1,7 +1,7 @@
 # 质量闸门启动词
 
 > 把下面整段粘贴到新会话开头，或并入项目 `AGENTS.md`。
-> 完整规则见 `references/protocol-v3.4.md`、`docs/design/phase2-reflection-contract.md` 与 `docs/design/phase3-sync-contract.md`；案例入口见 `~/.ai-casebook/00_index.md`。
+> 完整规则见 `references/protocol-v3.4.md`、`docs/design/phase2-reflection-contract.md`、`docs/design/phase3-sync-contract.md` 与 `docs/design/phase4-platform-contract.md`；案例入口见 `~/.ai-casebook/00_index.md`。
 
 ```text
 本项目启用 ai-dev-gate。遵守以下验证与记忆约定。
@@ -49,6 +49,11 @@
 - 单向推送：不 pull、不 merge、不 force；远端未知变更 → conflict；保留本地副本，不自动合并。conflict/blocked/failed 一行告知用户并停止，不手改远端或状态文件。
 - 远端是镜像不是备份：本地删除会反映到远端，不承诺保留已删除文件。
 - 同步内容含索引等非案例文件，全部过 privacy_filter；BLOCK 时本次同步整体中止、远端不变；凭据不入库、日志或状态。
+
+【平台触发与遵循度】
+- Hook 只触发：注入提示/记录事实，不判断经验价值、不写案例/索引/同步状态/配置、不阻断；SKILL 是唯一语义层；无 hook 时按 SKILL 执行。
+- 真实库 hook 启用需产品负责人明确确认；测试只在测试库/测试配置/临时设置。
+- 开发观察期的遵循度记录在 Skill 仓库 `docs/test/real-adherence-log.md`：每条样本附证据，query=0/B=0 不设改善目标、不做承诺，记录缺口不惩罚，不作门禁。
 
 【敏感信息】
 22. 永不写入密码/密钥/令牌/私钥、带凭据 URL、个人手机号/身份证/邮箱、含账户名的家目录路径、内部主机或客户数据。脚本 BLOCK 命中就删改草稿再重试；不得把原文贴进回复或报告；密钥类无豁免。
