@@ -21,7 +21,7 @@ SCOPES = ("global", "project")
 META_ORDER = (
     "schema", "id", "name", "scope", "project", "status", "confidence",
     "source", "created_at", "updated_at", "hit_count", "tags", "related",
-    "playbook", "family", "verified_at", "promotion_mode",
+    "playbook", "family", "legacy_redline", "verified_at", "promotion_mode",
 )
 META_EN = set(META_ORDER)
 META_LEGACY = ("家族", "命中次数", "状态", "创建日期", "转正日期", "转正方式")
@@ -281,6 +281,7 @@ def parse_case_text(text):
         "related": split_list(meta_get(meta, "related")),
         "playbook": playbook,
         "family": meta_get(meta, "family"),
+        "legacy_redline": meta_get(meta, "legacy_redline"),
         "verified_at": meta_get(meta, "verified_at"),
         "promotion_mode": meta_get(meta, "promotion_mode"),
         "fields": fields,
@@ -336,6 +337,8 @@ def meta_values(case, **overrides):
     }
     if case.get("family"):
         values["family"] = case["family"]
+    if str(case.get("legacy_redline") or "").lower() == "true":
+        values["legacy_redline"] = "true"
     if case.get("verified_at"):
         values["verified_at"] = case["verified_at"]
     if case.get("promotion_mode"):
@@ -470,7 +473,11 @@ def validate_case(case, mode="auto", expected_id=None, expected_status=None,
     redline = case.get("redline") or ""
     redline_len = len(redline.strip())
     if case.get("v2") and redline_len > 30:
-        errors.append("红线实际长度={}（要求≤30，去首尾空白后含空格标点）".format(redline_len))
+        if str(case.get("legacy_redline") or "").lower() == "true":
+            warnings.append("WARN: {} redline length={} (>30, legacy_redline)".format(
+                case.get("id"), redline_len))
+        else:
+            errors.append("红线实际长度={}（要求≤30，去首尾空白后含空格标点）".format(redline_len))
     elif case.get("legacy") and redline_len > 30:
         warnings.append("WARN: {} redline length={} (>30)".format(case.get("id"), redline_len))
     if case.get("related"):

@@ -64,15 +64,20 @@ def core_layer():
     return failed
 
 
-def integration_layer(casebook, installed, strict_installed, skip_installed):
+def integration_layer(casebook, installed, strict_installed, skip_installed, baseline="auto"):
     failed = []
     if not os.path.isdir(casebook):
         print("FAIL 测试案例库不存在: {}".format(casebook))
         return [("casebook missing", 1)]
+    if baseline == "legacy":
+        casebook_check = ("casebook legacy", [sys.executable, "scripts/check_casebook.py",
+                                              "--casebook", casebook, "--mode", "legacy"])
+    else:
+        casebook_check = ("casebook v2 auto", [sys.executable, "scripts/check_casebook.py",
+                                               "--casebook", casebook, "--mode", "auto",
+                                               "--index-rebuild-check"])
     checks = [
-        ("casebook v2 auto", [sys.executable, "scripts/check_casebook.py",
-                              "--casebook", casebook, "--mode", "auto",
-                              "--index-rebuild-check"]),
+        casebook_check,
         ("trigger hint", [sys.executable, "scripts/trigger_hint.py", "--selftest"]),
     ]
     for name, cmd in checks:
@@ -103,11 +108,14 @@ def main():
     parser.add_argument("--installed", default=DEFAULT_INSTALLED)
     parser.add_argument("--strict-installed", action="store_true")
     parser.add_argument("--skip-installed", action="store_true")
+    parser.add_argument("--baseline", choices=("auto", "legacy"), default="auto",
+                        help="integration casebook baseline: auto=v2 rebuild, legacy=legacy check only")
     args = parser.parse_args()
     failed = core_layer()
     if args.integration:
         failed.extend(integration_layer(args.casebook, args.installed,
-                                        args.strict_installed, args.skip_installed))
+                                        args.strict_installed, args.skip_installed,
+                                        args.baseline))
     print("\n" + "=" * 64)
     if failed:
         print("FAILED:")
