@@ -12,15 +12,15 @@
 
 ## 一、结论摘要
 
-- T1~T15 全部真实执行通过（`sync_memory.py --selftest` 39 PASS）；全部使用临时裸仓库与临时案例库，未访问真实远端。
+- T1~T15 全部真实执行通过（`sync_memory.py --selftest` 41 PASS）；全部使用临时裸仓库与临时案例库，未访问真实远端。
 - `check_core` 12 项退出 0；`check_integration` 退出 0；真实库与测试库 manifest 前后一致。
 - 关键验收证据：
-  - **T9 真实计时**：`manage create` 在远端挂起配置下实测 **0.764 秒**（上限 3 秒），随后同步状态为 `failed/pending`，本地案例/索引完整。
+  - **T9 真实计时**：`manage create` 在远端挂起配置下实测 **0.476 秒**（上限 3 秒；另一次自测 0.764 秒），随后同步状态为 `failed/pending`，本地案例/索引完整。
   - **T6 索引编码复扫**：`00_index.md` 的 Base64 合成密钥被识别为 `secret-assignment`、`encoded=base64`，同步 `blocked`、退出 5、远端未创建；状态与结果不含完整值。
-  - **T13 并发触发**：worker 持锁期间二次 trigger 实测 **0.485 秒**返回 `locked/pending`；锁释放后正常同步 `synced`。
+  - **T13 并发触发**：worker 持锁期间二次 trigger 实测 **0.547 秒**返回（另一次自测 0.485 秒） `locked/pending`；锁释放后正常同步 `synced`。
   - **T14 状态原子写**：在 `syncing` 状态临时文件写完、`replace` 前强制进程退出（exit 17），主状态文件仍是旧的有效 JSON。
   - **T15 删除镜像**：本地删除文件后再次同步，克隆远端确认该文件不再存在。
-- 本轮未发现同步产品行为失败；唯一失败是一次测试夹具调用错误（T5 把 Path 传成字符串），修复后复跑全过。
+- 本轮未发现同步推送逻辑失败；发现并修复 1 个测试夹具错误（T5 把 Path 传成字符串）和 1 个配置错误退出码问题（T7 端到端配置读取未包装为退出 2），修复后复跑全过。
 
 ---
 
@@ -31,7 +31,7 @@
 | 测试 | 证据 |
 |---|---|
 | `check_all.py`（core） | 退出码 0；12 项 core 检查全绿 |
-| `sync_memory.py --selftest` | **39 PASS**（T1~T15 共 39 条断言） |
+| `sync_memory.py --selftest` | **41 PASS**（T1~T15 共 41 条断言） |
 | `check_skill.py` | 退出码 0；SKILL 正文 336 行；触发短语/结构断言全绿 |
 | `privacy_filter.py --selftest` | 47 PASS（规则与编码复扫未回归） |
 | `manage_casebook.py --selftest` | 15 PASS（本地写命令语义未回归） |
@@ -46,13 +46,13 @@
 | T4 远端未知变更 | 退出 4；`conflict`；远端头保持未知变更新头；冲突副本含本地变更；本地未拉入远端内容 |
 | T5 外部仓库内容 | 退出 4；`conflict`；外部 README 未进入本地、远端未被覆盖 |
 | T6 隐私 BLOCK | 退出 5；`blocked`；远端未创建；`blocked_files` 含索引；状态/结果不含完整值或编码串 |
-| T7 凭据 URL | 内嵌合成令牌的 URL 被拒绝；错误信息不回显令牌；无网络调用 |
+| T7 凭据 URL | 内嵌合成令牌的 URL 被拒绝；同步 CLI 使用含凭据配置退出 2；输出/状态不含令牌；无网络调用 |
 | T8 重试上限 | `attempts=3`；`retry_count=3`；退出 3；无第 4 次尝试 |
-| T9 非阻塞触发 | `manage create` 实测 **0.764s**；退出 0；案例/索引完整；稍后同步状态 `failed/pending` |
+| T9 非阻塞触发 | `manage create` 实测 **0.476s**（另一次 0.764s）；退出 0；案例/索引完整；稍后同步状态 `failed/pending` |
 | T9/T10 本地≠同步 | `manage` 输出无“synced/backed up”；status JSON 非 `synced`；本地事务未回滚 |
 | T11 单向不拉取 | 远端新增文件后本地同步 → `conflict`；本地没有远端新增文件 |
 | T12 禁用 | 退出 0；`disabled`；不创建远端分支 |
-| T13 并发触发 | worker A 持锁；二次 trigger 实测 **0.485s** 返回 `locked/pending`；A 超时结束；锁释放后同步 `synced` |
+| T13 并发触发 | worker A 持锁；二次 trigger 实测 **0.547s** 返回 `locked/pending`（另一次 0.485s）；A 超时结束；锁释放后同步 `synced` |
 | T14 状态原子写中断 | worker 退出 17；主状态文件仍为 `{"status":"pending","pending":true,"marker":"old"}` 的有效 JSON |
 | T15 删除镜像 | 新增文件同步 → 删除后同步 → 克隆远端确认文件不存在 |
 | 真实库保护 | 93 文件 / 393,625 字节 / 摘要 `0fe1c61c…`，前后一致 |
@@ -75,8 +75,8 @@ PASS T6 状态/结果不含完整值
 #### T9 真实计时证据
 
 ```text
-T9_LOCAL_CREATE_SECONDS 0.764
-PASS T9 本地 create < 3s（真实计时 0.764s）
+T9_LOCAL_CREATE_SECONDS 0.476
+PASS T9 本地 create < 3s（真实计时 0.476s）
 PASS T9 本地写入成功且有 dedup 行
 PASS T10 本地输出不宣称同步成功
 PASS T9 稍后状态 failed/pending，非 synced
@@ -90,7 +90,7 @@ PASS T9 status JSON failed/pending
 
 ```text
 PASS T13 worker A 持锁中
-T13_SECOND_TRIGGER_SECONDS 0.485
+T13_SECOND_TRIGGER_SECONDS 0.547
 PASS T13 二次 trigger 立即返回 locked/pending
 PASS T13 worker A 超时结束
 PASS T13 锁释放后正常同步
@@ -124,10 +124,11 @@ PASS T15 远端不再包含已删除文件
 
 | 问题 | 现象 | 处理 | 复跑 |
 |---|---|---|---|
-| T5 测试夹具调用错误 | 首次运行 `sync_memory --selftest` 在 T5 抛出 `AttributeError: 'str' object has no attribute 'with_name'` | `cloud.seed_remote` 需要 `Path`，测试传了字符串；改为 Path | 全量 39 PASS |
+| T5 测试夹具调用错误 | 首次运行 `sync_memory --selftest` 在 T5 抛出 `AttributeError: 'str' object has no attribute 'with_name'` | `cloud.seed_remote` 需要 `Path`，测试传了字符串；改为 Path | 全量 41 PASS |
+| T7 配置错误退出码 | 含凭据配置的 sync CLI 首次返回 1，与契约“参数/配置错误退出 2”不符 | `cloud.load_config` 内部已校验并抛 `CloudError`，sync 包装只包住第二次校验；改为包装整个读取调用 | T7 两项通过，全量 41 PASS |
 | 安装副本漂移 | 集成检查报告安装副本缺少 19 个文件、17 个文件内容不同 | 预期：安装副本未同步；Phase 4 前需授权 | 集成层退出 0，仅 WARN |
 
-说明：本轮未发现同步产品行为失败；T5 是测试代码错误，不是同步逻辑失败。
+说明：T5 是测试代码错误；T7 是配置读取异常未包装的产品错误，已修复；同步推送逻辑未发现失败。
 
 ### 2.3 仅静态检查
 
@@ -136,9 +137,9 @@ PASS T15 远端不再包含已删除文件
 - `sync_memory.py` 未加入 `check_skill.REQUIRED`；它由 `check_all` 的 `sync memory` 自测覆盖。发布包文件完整性由 `check_skill --release` 另行检查（本轮未跑发布包构建）。
 - 安装副本同步只做只读漂移报告，未覆盖；按约定留到 Phase 4 前授权。
 - `manage` 的 `update/status` 触发与 `create` 共用同一 `trigger_sync`，但 T9 只对 `create` 做了 3 秒计时；`update/status` 未分别计时。
-- `manage` 对 trigger 子进程设 2 秒保护超时；T9 的 0.764s 包含该调用。超时只产生 WARN，不改变本地退出码。
+- `manage` 对 trigger 子进程设 2 秒保护超时；T9 的 0.476s/0.764s 包含该调用。超时只产生 WARN，不改变本地退出码。
 - T14 验证的是进程级中断，未验证断电、内核崩溃或文件系统损坏等硬件级中断。
-- T9 的 3 秒上限仅在本机一次实测（0.764s），不是跨机器性能承诺。
+- T9 的 3 秒上限仅在本机实测（两次：0.476s、0.764s），不是跨机器性能承诺。
 
 ### 2.4 尚未测试
 
@@ -159,7 +160,7 @@ PASS T15 远端不再包含已删除文件
 
 | 补充 | 落地 | 证据 |
 |---|---|---|
-| T13 并发触发 | `sync_memory.sync_once` 使用独占锁；锁被占用返回 `locked/pending`；T13 自测 | T13 二次 trigger 0.485s；A 结束后锁释放并同步成功 |
+| T13 并发触发 | `sync_memory.sync_once` 使用独占锁；锁被占用返回 `locked/pending`；T13 自测 | T13 二次 trigger 0.547s（另一次 0.485s）；A 结束后锁释放并同步成功 |
 | 完整快照镜像 | `attempt_push` 清空目标后复制完整快照；契约 4.1/8 声明镜像非备份 | T15 删除文件后远端不再包含 |
 | 11.4 整体中止 | `SyncBlocked` 在远端接触前抛出；状态 `blocked`、退出 5、远端不变 | T6 索引/规则命中后远端未创建，无分文件推送 |
 | T14 状态原子写 | 临时文件 + `fsync` + `os.replace`；测试专用崩溃环境变量 | exit 17 后主状态仍为旧有效 JSON |

@@ -113,14 +113,10 @@ def write_state(config_file, state):
 
 
 def load_config(config_file):
-    config = cloud.load_config(config_file)
-    if config is None:
-        return None
     try:
-        cloud.validate_config(config)
+        return cloud.load_config(config_file)
     except cloud.CloudError as error:
         raise SyncConfigError(str(error))
-    return config
 
 
 def conflict_root():
@@ -699,6 +695,27 @@ def selftest():
             check(False, "T7 内嵌凭据 URL 被拒绝")
         except cloud.CloudError as error:
             check(token7 not in str(error), "T7 内嵌凭据 URL 被拒绝且不回显")
+        book7 = new_book("book7")
+        token_cfg = root / "cfg7" / "cloud.json"
+        token_url = "https://" + "user" + ":" + token7 + "@github.com/owner/repo"
+        values7 = cloud.make_test_config(token_url, "main")
+        values7["provider"] = "github"
+        values7.pop("test_local", None)
+        cloud.save_config(str(token_cfg), values7)
+        env7 = os.environ.copy()
+        env7[LOG_ENV] = str(root / "sync.log")
+        env7[CONFLICT_ENV] = str(root / "conflicts")
+        run7 = subprocess.run(
+            [sys.executable, os.path.abspath(__file__), "sync",
+             "--casebook", str(book7), "--config", str(token_cfg), "--format", "json"],
+            cwd=HERE, env=env7, capture_output=True, text=True, encoding="utf-8",
+            timeout=10)
+        check(run7.returncode == 2 and token7 not in (run7.stdout + run7.stderr),
+              "T7 同步配置含凭据 -> 退出2/不回显")
+        state7_path = Path(state_path(str(token_cfg)))
+        check(not state7_path.exists()
+              or token7 not in state7_path.read_text(encoding="utf-8"),
+              "T7 状态不含凭据")
 
         # T8 retry cap
         book8 = new_book("book8")
