@@ -195,6 +195,11 @@ def scan_bytes(raw):
     return _dedupe(findings)
 
 
+def scan_file(path):
+    with open(path, "rb") as handle:
+        return scan_bytes(handle.read())
+
+
 def split_findings(findings):
     blocked = [item for item in findings if item["severity"] == "BLOCK"]
     warned = [item for item in findings if item["severity"] == "WARN"]

@@ -16,6 +16,7 @@ Legacy C-/D- 在 Phase 1 只读：update/status 拒绝 legacy 案例，直到 Ph
 import argparse
 import contextlib
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -37,8 +38,33 @@ if hasattr(sys.stderr, "reconfigure"):
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK_SCRIPT = os.path.join(HERE, "check_casebook.py")
+SYNC_SCRIPT = os.path.join(HERE, "sync_memory.py")
 LOCK_DIR = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "locks")
 CHECK_TIMEOUT = 60
+SYNC_TRIGGER_ENABLED = False
+
+
+def trigger_sync(base):
+    if not SYNC_TRIGGER_ENABLED:
+        return
+    if os.environ.get("AI_DEV_GATE_SYNC_DISABLE") == "1":
+        return
+    config = os.environ.get("AI_DEV_GATE_SYNC_CONFIG")
+    if not config:
+        config = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "cloud.json")
+    config = os.path.abspath(os.path.expanduser(config))
+    try:
+        data = json.loads(Path(config).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not data.get("enabled") or data.get("auto_sync") is False:
+        return
+    command = [sys.executable, SYNC_SCRIPT, "trigger",
+               "--casebook", base, "--config", config, "--format", "json"]
+    try:
+        subprocess.run(command, cwd=HERE, timeout=2, capture_output=True)
+    except Exception as error:
+        print("WARN sync: trigger failed: {}".format(type(error).__name__))
 
 
 class CasebookError(Exception):
@@ -384,6 +410,7 @@ def create_case(base, source, origin, scope, project, confidence, family,
     print("CREATED {} status=provisional hit_count=0 index=updated path=cases/{}".format(
         case_id, case_path.name))
     print("dedup-checked=yes")
+    trigger_sync(base)
     return case_id
 
 
@@ -431,6 +458,7 @@ def update_case(base, case_id, note, quiet=False):
     commit_and_check(transaction, base, quiet)
     print("UPDATED {} hit_count={} updated_at={} variant=appended".format(
         case["id"], new_hit, new_updated))
+    trigger_sync(base)
 
 
 TRANSITIONS = {
@@ -487,6 +515,7 @@ def status_case(base, case_id, target, reason, confidence=None, quiet=False):
     commit_and_check(transaction, base, quiet)
     print("STATUS {} {} -> {} confidence={} updated_at={}".format(
         case["id"], current, target, new_confidence, new_updated))
+    trigger_sync(base)
 
 
 def list_cases(base, status=None, scope=None):
@@ -743,9 +772,11 @@ def build_parser():
 
 
 def main():
+    global SYNC_TRIGGER_ENABLED
     args = build_parser().parse_args()
     if args.selftest:
         return selftest()
+    SYNC_TRIGGER_ENABLED = True
     if not args.command:
         build_parser().print_help()
         return 2

@@ -229,7 +229,9 @@ def close_kill_job(job):
             pass
 
 
-def run_git(arguments, cwd=None, timeout=GIT_TIMEOUT, allowed=(0,)):
+def run_git(arguments, cwd=None, timeout=None, allowed=(0,)):
+    if timeout is None:
+        timeout = GIT_TIMEOUT
     env = os.environ.copy()
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GCM_INTERACTIVE"] = "Never"
@@ -531,6 +533,47 @@ def scan_privacy(root):
         for label in sorted(paths):
             issues.append(f"{rel}: 机器绝对路径（{label}）")
     return issues
+
+
+def scan_sync_snapshot(root):
+    """Phase 3 sync scan: privacy_filter BLOCK/WARN over every snapshot file."""
+    import privacy_filter
+    blocked = []
+    warned = []
+    seen = set()
+    root = Path(root)
+    for path in walk_files(root):
+        rel = path.relative_to(root).as_posix()
+        lower = path.name.lower()
+        if lower.startswith(".env") or path.suffix.lower() in SENSITIVE_SUFFIXES or lower in SENSITIVE_NAMES:
+            record = {"path": rel, "rule": "sensitive-file-name"}
+            key = (rel, record["rule"])
+            if key not in seen:
+                seen.add(key)
+                blocked.append(record)
+            continue
+        try:
+            findings = privacy_filter.scan_file(path)
+        except OSError:
+            record = {"path": rel, "rule": "unreadable"}
+            key = (rel, record["rule"])
+            if key not in seen:
+                seen.add(key)
+                blocked.append(record)
+            continue
+        for item in findings:
+            record = {"path": rel, "rule": item["rule"]}
+            if item.get("encoded"):
+                record["encoded"] = item["encoded"]
+            key = (record["path"], record["rule"], record.get("encoded"))
+            if key in seen:
+                continue
+            seen.add(key)
+            if item["severity"] == "BLOCK":
+                blocked.append(record)
+            else:
+                warned.append(record)
+    return blocked, warned
 
 
 def require_private(root):
