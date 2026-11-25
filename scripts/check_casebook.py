@@ -9,6 +9,7 @@
 
 校验项（对应《Rules_Structure.md》）：
   1. 对账行：索引条目数 = C-*.md 文件数（不含 _drafts/）
+  1b. 编号唯一性：正式 C- 文件名之间、索引登记行之间都不得重复
   2. 健康行：存在、格式合法、满足 X ≥ Y ≥ Z ≥ 0
   2b. 转正链：Z>0 时必须存在 D-→C- 链，且链内 C- 条数 = Z
   3. 断链：索引里每个详情链接指向真实存在的文件
@@ -40,6 +41,8 @@ from pathlib import Path
 # Windows 控制台/管道默认 GBK 时，末行「✓」会抛 UnicodeEncodeError 使全绿变退出码 1
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(SCRIPT_DIR)
@@ -55,10 +58,11 @@ if os.path.exists(EXTERNAL_IDS_FILE):
 
 # 参数：--casebook 覆盖账本；--protocol 可重复
 def selftest():
+    import shutil
     import subprocess
     import tempfile
     passed = 0
-    total = 8
+    total = 9
 
     def check(condition, label):
         nonlocal passed
@@ -94,6 +98,11 @@ def selftest():
         code, out = run([os.path.abspath(__file__), "--casebook", base])
         check(code == 0, "转正后账本全绿")
         cfile = sorted(glob.glob(os.path.join(base, "cases", "C-*.md")))[0]
+        duplicate = cfile[:-3] + "_重复副本.md"
+        shutil.copy2(cfile, duplicate)
+        code, out = run([os.path.abspath(__file__), "--casebook", base])
+        check(code == 1 and "正式案例编号重复" in out, "同号正式案例被独立校验报红")
+        os.unlink(duplicate)
         text = open(cfile, encoding="utf-8").read()
         with open(cfile, "w", encoding="utf-8") as h:
             h.write(re.sub(r"(?m)^# C-\d+", "# C-999", text, count=1))
@@ -159,12 +168,21 @@ if not index_text:
 
 # ---- 1. 对账行 ----
 c_files = sorted(glob.glob(os.path.join(CASES, "C-*.md")))
-c_ids = {os.path.basename(f).split("_")[0] for f in c_files}
+c_id_list = [os.path.basename(f).split("_")[0] for f in c_files]
+c_ids = set(c_id_list)
+dup_c = sorted({cid for cid in c_id_list if c_id_list.count(cid) > 1})
+if dup_c:
+    fail(f"正式案例编号重复: {dup_c}（编号一次性分配，永不复用）")
 idx_ids = set()
+idx_rows = []
 for _line in index_text.splitlines():
     _m = re.match(r"\| (C-\d+) \| ([^|]+) \|", _line)
     if _m and "已并入" not in _m.group(2):   # 勘误行不计入有效条目（计数口径见 docstring）
         idx_ids.add(_m.group(1))
+        idx_rows.append(_m.group(1))
+dup_idx = sorted({cid for cid in idx_rows if idx_rows.count(cid) > 1})
+if dup_idx:
+    fail(f"索引登记了重复编号: {dup_idx}")
 ledger = re.search(r"\*\*对账行\*\*[：:].*?=\s*(\d+)\s*=\s*详情文件数(?:（不含 _drafts/）)?\s*=\s*(\d+)", index_text)
 if not ledger:
     fail("对账行缺失或格式不合法")

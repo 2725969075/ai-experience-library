@@ -1,13 +1,14 @@
 # ai-dev-gate
 
-一个用于AI 辅助开发用的质量闸门与事故记忆的skill。
-> AI-assisted development quality gate and incident memory. It makes “not verified” impossible to disguise as “verified”。
+AI 协作任务的防假修复、真实验证与事故记忆闸门，覆盖编码与非编码故障排查（如 Word/DOCX 打不开、文件损坏、脚本或流程反复失败）。
+
+> AI collaboration quality gate and incident memory: make unverified work impossible to disguise as verified.
 
 它不教 AI 通用开发方法，只盯住三件事：
 
 1. **真实验证**：完成宣称必须有真实运行、解析结果和反向验证。
 2. **事故记忆**：开工先查案例库和操作手册，避免重复踩坑。
-3. **错误沉淀**：错误必须落到案例草稿、既有案例变体或操作手册。
+3. **错误沉淀**：错误必须落到案例草稿、既有案例变体（同一形状事故的补充记录）或操作手册。
 
 ---
 
@@ -19,6 +20,7 @@ AI 编程助手常见的失败不是“不会做”，而是“做得看起来�
 - 单文件编译通过，但应用启动就白屏；
 - 退出码为 0，但产物还是旧包；
 - 报告写“已修复”，但没真跑、没复现、没沉淀；
+- Word 文档打不开或文件损坏，但 AI 只回“应该没问题”；
 - 同类错误换个项目再犯，因为上次只留在聊天里。
 
 这些问题需要机器可检验的闸门和可检索的事故记忆，不能靠“更仔细一点”。
@@ -26,17 +28,19 @@ AI 编程助手常见的失败不是“不会做”，而是“做得看起来�
 ## 它做什么
 
 - 用 S1–S10 机器红线约束静默成功、假绿、旧产物和完成宣称。
+- 双入口触发：显式 `/ai-dev-gate`，或任务命中加载条件时主动加载；不再把「调试超两轮」只当收尾条件。
+- 覆盖编码与非编码故障（Word/DOCX 打不开、文件损坏、脚本或流程反复失败）。
 - 开工读案例索引和操作手册索引，命中后先读详情再定方案。
-- 用反向验证和阴性对照证明关键闸门确实会红。
-- 用 D- 草稿、C- 案例变体和健康行记录事故。
+- 用反向验证和阴性对照（先证明检查对错误输入本来会红）证明关键闸门确实会红。
+- 用 D- 草稿、C- 案例变体和健康行（索引尾部的 X/Y/Z 计数：X=识别事故、Y=起草、Z=转正）记录事故。
 - 新草稿从 1 次开始，第 2 次仍是草稿，第 3 次自动转正；不足 3 次由人工转正或丢弃。
 - 用项目操作手册保存格式规格、工具路线、脚本和证据等级。
 - 用可选云端备份把案例库快照到专用私有仓库；启用与否必须由使用者选择并落成机器记录。
-- 用项目命令块和可选 Stop hook 把规则接到实际触发通道。
+- 用项目命令块和可选 Stop/UserPromptSubmit hook 把规则接到实际触发通道；Hook 只注入上下文或阻断，不代替模型加载 Skill。
 
 不覆盖架构设计、性能优化、成本控制、安全分发或批量内容生成。通用方法论已移到 Skill 外部，另行归档。
 
-版本更新记录见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：v1.5.0（2026-11-25）；版本更新记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 快速开始
 
@@ -78,6 +82,8 @@ Windows 可将目录复制到 `%USERPROFILE%\.qoder\skills\ai-dev-gate`。已有
 
 ### 3. 初始化案例库
 
+以下命令默认在 Skill 根目录（包含 `scripts/` 的目录）执行；当前目录不是 Skill 根目录时，把 `scripts/xxx.py` 换成脚本的绝对路径。
+
 ```bash
 python scripts/init_casebook.py
 ```
@@ -108,25 +114,33 @@ python scripts/cloud_casebook.py disable
 - `create / hit / promote / discard` 在本地写入和账目校验成功后自动备份；直接改 `playbooks/` 或 `assets/` 后运行 `backup`。
 - 本地成功但云端失败时返回退出码 2，并输出 `LOCAL WRITE PASS; CLOUD BACKUP PENDING`；本地数据保留，下次备份重试。
 - 单次 git 操作默认 20 秒超时；大仓库或慢网可设环境变量 `AI_DEV_GATE_GIT_TIMEOUT`（正整数秒）调高，非法值显式报错。
-- 上传前检查整个案例库的密钥、个人信息和机器绝对路径（含 `.js` 等代码文件；反斜杠与正斜杠盘符路径都匹配，URL 不误报）；发现问题即列出文件并阻止上传，不自动改写内容。
+- 上传前检查整个案例库的密钥、个人信息和机器绝对路径（含 `.js` 等代码文件；反斜杠与正斜杠盘符路径都匹配，URL 不误报）；明文与 Base64、UTF-16 编码形态都会解码复扫（加密、压缩等其他编码不保证识别）；解码按候选数与总字节设预算上限，超出预算的超大文件不保证识别；发现问题即列出文件并阻止上传，不自动改写内容。
 - 配置在 `~/.ai-dev-gate/cloud.json`，状态在同目录 `state.json`，均不进入案例库或云端仓库。
 - 恢复会先克隆并校验远端快照；目标已有案例库时，先整体移到 `<原目录>.backup-<时间戳>`，明确加 `--yes` 后才替换。
 
 ### 5. 接线
 
-安装只把 Skill 名称和描述注入上下文，不等于规则会自动执行：
+安装只把 Skill 名称和描述注入上下文，不等于规则会自动执行；斜杠命令也不是唯一入口：
 
 ```bash
 python scripts/wire_install.py --project-root <项目根>
 ```
 
-默认只幂等更新项目 `AGENTS.md` 的开工查库和收尾闸门命令块。只有使用者明确同意后，才可加 `--with-hooks` 修改 `settings.json`。
+默认只幂等更新项目 `AGENTS.md` 的触发判定、开工查库、调试强制加载和收尾闸门命令块。只有使用者明确同意后，才可加 `--with-hooks` 装 Stop hook，或加 `--with-prompt-hook` 装 UserPromptSubmit 触发卡；两者都会改 `settings.json`。
 
 ### 6. 使用
 
-- 开工前调用 `/ai-dev-gate`，先查案例库和操作手册。
-- 准备说“已修复 / 验证通过 / 全绿 / 完成”时，再次调用。
-- 新项目可粘贴 `references/startup-prompt.md` 的短版启动词。
+命中触发条件时主动加载，不需要用户先输入命令；`/ai-dev-gate` 只是手动入口之一。
+
+| 触发条件 | 动作 |
+|---|---|
+| 新任务/故障排查任务匹配（含 Word/DOCX 打不开、文件损坏、反复失败） | 加载；开工查库 |
+| 同一问题累计调试超过两轮 | 立即加载；建轮次台账 |
+| 结论被推翻、用户报障且首判不成立 | 立即加载；回索引对形状 |
+| 准备宣称已修复/验证通过/全绿/完成/找到根因/问题解决 | 加载；先补真实验证与独立验收标准 |
+| 产物或最终交付物可疑 | 加载；按沉淀流程执行 |
+
+纯问答、纯解释、纯排版润色不触发。新项目可粘贴 `references/startup-prompt.md` 的短版启动词。
 
 ## 详细工作流程
 
@@ -135,8 +149,8 @@ python scripts/wire_install.py --project-root <项目根>
 1. 安装并加载 Skill。
 2. 运行 `python scripts/init_casebook.py` 初始化案例库；已有目录不要覆盖。
 3. 向使用者提供云端备份选项（不启用/GitHub/Gitee）并记录选择：不启用运行 `choose local`；启用则配置用户提供的 GitHub/Gitee 专用私有仓库并完成首次备份。未记录选择时 Stop hook 会拦截完成宣称。
-4. 运行 `python scripts/wire_install.py --project-root <项目根>`，把开工查库和收尾闸门写入项目 `AGENTS.md`。
-5. 只有使用者明确同意后，才用 `--with-hooks` 增加 Stop hook 机械兜底。
+4. 运行 `python scripts/wire_install.py --project-root <项目根>`，把触发判定、开工查库、调试强制加载和收尾闸门写入项目 `AGENTS.md`。
+5. 只有使用者明确同意后，才用 `--with-hooks` 增加 Stop hook 机械兜底，或用 `--with-prompt-hook` 增加 UserPromptSubmit 触发卡。
 
 安装、接线和加载都完成后，才谈得上规则会在实际会话中触发。
 
@@ -222,7 +236,7 @@ python scripts/wire_install.py --project-root <项目根>
 
 1. 本轮命中事故触发清单了吗？
 2. 命中项已归入既有变体、建立 D- 草稿，还是已自动/人工转正？
-3. 索引的对账行、健康行、转正链和草稿数更新了吗？
+3. 索引的对账行（条目数与详情文件数的对账记录）、健康行、转正链（D-→C- 编号追溯链）和草稿数更新了吗？
 
 沉淀后运行：
 
@@ -257,7 +271,7 @@ python scripts/check_casebook.py
 | --- | --- | --- |
 | `check_all.py` | Skill 自身和闸门脚本通过 | 目标项目已经修好 |
 | `check_report_sediment.py` | 报告含三节关键词 | 报告内容和证据为真 |
-| `stop_gate.py` | 缺三节或未记录云端选择的完成宣称会被机械拦截 | 沉淀动作、验证和询问本身的真伪 |
+| `stop_gate.py` | 缺三节或未记录云端选择的完成宣称会被机械拦截 | 沉淀动作、验证和询问本身的真伪；无法解析的事件输入不拦截（fail-open，只留 stderr 提示） |
 | `check_casebook.py` | 账目、编号、草稿计数、断链、孤儿和引用完整 | 案例结论为真 |
 | `manage_casebook.py` | 建稿、命中计数、自动/人工转正和丢弃按契约执行 | 语义查重和案例内容已经审查 |
 | `cloud_casebook.py` | 选择记录、快照提交、远端核对、待备份状态和显式恢复 | 仓库确实私有、凭据安全或案例内容已经审查 |
@@ -290,7 +304,7 @@ python scripts/check_report_sediment.py report.md
 
 ```text
 FAIL report.md
-  - ## 登录页白屏: 缺 资产
+  - （全文）: 缺 资产
 ```
 
 补上“资产”后再跑才会通过。脚本只验三节骨架，不验验证证据和案例内容真伪。
@@ -314,6 +328,7 @@ ai-dev-gate/
 │   ├── cloud_casebook.py
 │   ├── check_all.py
 │   ├── check_casebook.py
+│   ├── migrate_casebook_ascii.py
 │   ├── check_report_sediment.py
 │   ├── check_forbidden_patterns.py
 │   ├── check_skill.py
@@ -357,6 +372,7 @@ python scripts/cloud_casebook.py --selftest
 python scripts/check_report_sediment.py --selftest
 python scripts/check_forbidden_patterns.py --selftest
 python scripts/stop_gate.py --selftest-pipe
+python scripts/trigger_hint.py --selftest
 python scripts/wire_install.py --project-root . --dry-run
 ```
 
@@ -385,13 +401,14 @@ python scripts/wire_install.py --project-root . --dry-run
 - 不替代测试框架、CI 或代码审查。
 - 不保证代码绝对正确，只保证验证过程可复查。
 - Stop hook 只验三节关键词和云端选择记录是否存在，不验内容真伪，也不证明询问真实发生。
+- Stop hook 对无法解析或非对象的事件 JSON 选择放行（fail-open，坏输入不阻塞主流程），只在 stderr 留一行提示；这类输入不会触发拦截，需要人工判断。
 - 未安装、未接线或未加载的会话没有机械拦截。
 - 云端备份需要 Git 和可用凭据；第一版没有文件监听器，直接改手册或资产后必须显式运行 `backup`。
 - 第一版不做多设备自动三方合并；远端与本地同时变化时停止并报告冲突，绝不强推。
 
 ## 案例来源与隐私
 
-案例保留形状、根因和检查动作，不保留客户身份数据。入库前移除真实姓名、账号、订单号、表名、内部地址、密钥和机器绝对路径。云端备份会扫描整个案例库（含手册、资产与 `.js` 等代码文件，反斜杠与正斜杠盘符路径都匹配）；隐私检查失败时阻止上传并列出文件，不会自动脱敏或改写证据。仓库默认私有，但是否私有由用户确认，脚本不把该确认当成平台事实。
+案例保留形状、根因和检查动作，不保留客户身份数据。入库前移除真实姓名、账号、订单号、表名、内部地址、密钥和机器绝对路径。云端备份会扫描整个案例库（含手册、资产与 `.js` 等代码文件，反斜杠与正斜杠盘符路径都匹配），明文与 Base64、UTF-16 编码形态都会解码复扫（加密、压缩等其他编码不保证识别）；解码按候选数与总字节设预算上限，超出预算的超大文件不保证识别；隐私检查失败时阻止上传并列出文件，不会自动脱敏或改写证据。仓库默认私有，但是否私有由用户确认，脚本不把该确认当成平台事实。
 
 ## 维护与许可
 
@@ -402,6 +419,16 @@ python scripts/check_all.py
 python scripts/check_skill.py
 ```
 
-当前源目录为提纯版，版本号暂未提升；协议文件名保留 `protocol-v3.4.md`，避免破坏现有引用。
+发布 zip 用 `git archive` 自动排除 `.git`，解压后再跑发布检查：
+
+```bash
+git archive --format=zip --prefix=ai-dev-gate/ -o ai-dev-gate.zip HEAD
+mkdir -p dist && cd dist && unzip ../ai-dev-gate.zip && cd ai-dev-gate
+python scripts/check_skill.py --release .
+```
+
+`--release` 拒绝 `.git`、`.idea`、`__pycache__`、`*.pyc/*.pyo`、`*.tmp/*.bak*/*.log` 和包内嵌套 `SKILL.md`，并输出文件数。源仓库自身可以有 `.git`，发布副本不行。
+
+当前版本：v1.5.0（2026-11-25）；协议文件名保留 `protocol-v3.4.md`，避免破坏现有引用。
 
 本项目使用 [MIT](LICENSE) 许可。

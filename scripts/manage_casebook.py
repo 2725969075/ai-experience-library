@@ -22,10 +22,14 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
 from check_skill import find_abs_paths
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -471,7 +475,8 @@ def prepare_promotion(base, draft_id, reason, dedup_checked, automatic=False,
 
 
 def hit_case(base, draft_id, note, quiet=False):
-    note = note.strip()
+    # 变体条目是单行格式：多行 note 会拆行，让判重正则失配并被重复计数（F-12-05）。
+    note = " ".join(note.split())
     if not note:
         raise CasebookError("hit 必须带非空 --note，不能凭空增加次数")
     draft_path = find_draft(base, draft_id)
@@ -587,7 +592,7 @@ def source_text(shape, redline="先验证再宣称"):
 
 def selftest():
     passed = 0
-    total = 34
+    total = 37
 
     def check(condition, label):
         nonlocal passed
@@ -659,6 +664,22 @@ def selftest():
         run_cli(["hit", "D-004", "--note", "", "--quiet"] + common, expected=1)
         check(before == read_text(Path(base, "cases", "_drafts", "D-004_测试空说明.md")),
               "空变体说明不增加次数")
+
+        multi_note = "多行第一句\n多行第二句"
+        run_cli(["hit", "D-004", "--note", multi_note, "--quiet"] + common)
+        draft4 = Path(base, "cases", "_drafts", "D-004_测试空说明.md")
+        before4 = read_text(draft4)
+        normalized = "多行第一句 多行第二句" in before4 and "命中次数：2" in before4
+        run_cli(["hit", "D-004", "--note", multi_note, "--quiet"] + common, expected=1)
+        check(normalized and before4 == read_text(draft4),
+              "多行相同说明归一化为单行后仍拒绝重复计数")
+        # 前缀相同但不是同一条说明：必须计为新命中，不能被判重逻辑吞掉。
+        run_cli(["hit", "D-004", "--note", "多行第一句", "--quiet"] + common)
+        check(Path(base, "cases", "C-003_测试空说明.md").exists(),
+              "不同说明不误并（第 3 次命中正常转正）")
+        check(next_id(base, "D", "参考编号 D-010") == "D-011"
+              and next_id(base, "C", "参考编号 C-020") == "C-021",
+              "编号分配避开索引中出现过的号（不复用）")
 
         bad = Path(temp, "bad.md")
         bad.write_text(source_text("测试缺字段").replace("**检查**：运行独立断言并核对退出码与输出。\n", ""),

@@ -7,13 +7,16 @@ GitHub/Gitee 专用仓库。status 三态：无选择记录退出 3 / 已选纯�
 已配置按同步状态输出。未记录选择时 stop_gate 会拦截完成宣称。
 """
 import argparse
+import base64
 import contextlib
+import ctypes
 import datetime
 import hashlib
 import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -21,10 +24,14 @@ import tempfile
 import time
 from pathlib import Path, PurePosixPath
 
-from check_skill import SECRET_PATTERNS, find_abs_paths
+sys.dont_write_bytecode = True
+os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
+from check_skill import scan_text_leaks, text_views
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -47,7 +54,10 @@ EXTRA_PRIVACY_PATTERNS = [
     ("mobile-phone", re.compile(r"(?<!\d)(?:\+86[- ]?)?1[3-9]\d{9}(?!\d)")),
     ("id-card", re.compile(
         r"(?<!\d)\d{6}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx](?!\d)")),
-    ("email", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")),
+    # 前置排除类字符 + 限长本地段：没有 @ 的大段文本不能触发灾难性回溯。
+    # 第三项是预过滤必含字符，scan_text_leaks 会先做子串判断再跑正则。
+    ("email", re.compile(
+        r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"), "@"),
     ("private-ip", re.compile(r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b")),
 ]
 
@@ -102,24 +112,157 @@ def git_executable():
     return executable
 
 
+def terminate_process_tree(process, job=None):
+    """超时后杀整棵进程树：只杀 git.exe 会留下孙进程（如 upload-pack 里的 sleep）
+    持有输出管道，communicate 会一直等到孙进程自然结束，实际返回时刻远超设定超时。"""
+    if job:
+        try:
+            _kernel32().TerminateJobObject(job, 1)
+        except (OSError, AttributeError):
+            pass
+    if process.poll() is not None:
+        return
+    if os.name == "nt":
+        if not job:
+            # 用环境变量拼系统目录，避免包内出现盘符路径字面量（绝对路径扫描自匹配）。
+            system_root = os.environ.get("SystemRoot") or (
+                os.environ.get("SystemDrive", "C:") + os.sep + "Windows")
+            taskkill = os.path.join(system_root, "System32", "taskkill.exe")
+            try:
+                subprocess.run([taskkill, "/F", "/T", "/PID", str(process.pid)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+            except (OSError, subprocess.SubprocessError):
+                pass
+    else:
+        try:
+            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+        except OSError:
+            pass
+    try:
+        process.kill()
+    except OSError:
+        pass
+
+
+# Windows 没有进程组语义，taskkill /T 在 shim 链上会漏掉孙进程；
+# 用 Job Object 的 kill-on-close 把 git 及其全部后代放进同一作业，超时一次终止。
+JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
+JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+_KERNEL32 = None
+
+
+class _JobBasicLimit(ctypes.Structure):
+    _fields_ = [
+        ("PerProcessUserTimeLimit", ctypes.c_int64),
+        ("PerJobUserTimeLimit", ctypes.c_int64),
+        ("LimitFlags", ctypes.c_uint32),
+        ("MinimumWorkingSetSize", ctypes.c_size_t),
+        ("MaximumWorkingSetSize", ctypes.c_size_t),
+        ("ActiveProcessLimit", ctypes.c_uint32),
+        ("Affinity", ctypes.c_size_t),
+        ("PriorityClass", ctypes.c_uint32),
+        ("SchedulingClass", ctypes.c_uint32),
+    ]
+
+
+class _JobIoCounters(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_uint64) for name in (
+        "ReadOperationCount", "WriteOperationCount", "OtherOperationCount",
+        "ReadTransferCount", "WriteTransferCount", "OtherTransferCount")]
+
+
+class _JobExtendedLimit(ctypes.Structure):
+    _fields_ = [
+        ("BasicLimitInformation", _JobBasicLimit),
+        ("IoInfo", _JobIoCounters),
+        ("ProcessMemoryLimit", ctypes.c_size_t),
+        ("JobMemoryLimit", ctypes.c_size_t),
+        ("PeakProcessMemoryUsed", ctypes.c_size_t),
+        ("PeakJobMemoryUsed", ctypes.c_size_t),
+    ]
+
+
+def _kernel32():
+    global _KERNEL32
+    if _KERNEL32 is None:
+        from ctypes import wintypes
+        api = ctypes.WinDLL("kernel32", use_last_error=True)
+        api.CreateJobObjectW.restype = wintypes.HANDLE
+        api.CreateJobObjectW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
+        api.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int,
+                                                ctypes.c_void_p, wintypes.DWORD)
+        api.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+        api.TerminateJobObject.argtypes = (wintypes.HANDLE, wintypes.UINT)
+        api.CloseHandle.argtypes = (wintypes.HANDLE,)
+        _KERNEL32 = api
+    return _KERNEL32
+
+
+def create_kill_job(process):
+    if os.name != "nt":
+        return None
+    try:
+        from ctypes import wintypes
+        api = _kernel32()
+        job = api.CreateJobObjectW(None, None)
+        if not job:
+            return None
+        info = _JobExtendedLimit()
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if not api.SetInformationJobObject(job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+                                           ctypes.byref(info), ctypes.sizeof(info)):
+            api.CloseHandle(job)
+            return None
+        if not api.AssignProcessToJobObject(job, wintypes.HANDLE(int(process._handle))):
+            api.CloseHandle(job)
+            return None
+        return job
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def close_kill_job(job):
+    if job:
+        try:
+            _kernel32().CloseHandle(job)
+        except (OSError, AttributeError):
+            pass
+
+
 def run_git(arguments, cwd=None, timeout=GIT_TIMEOUT, allowed=(0,)):
     env = os.environ.copy()
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GCM_INTERACTIVE"] = "Never"
     env["LC_ALL"] = "C"
-    try:
-        result = subprocess.run(
-            [git_executable()] + list(arguments), cwd=cwd,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace", env=env, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        raise CloudError(f"git {arguments[0]} 超时（{timeout} 秒）")
-    except OSError as error:
-        raise CloudError(f"git {arguments[0]} 无法启动：{error}")
-    if result.returncode not in allowed:
-        output = compact_error(result.stdout or f"exit {result.returncode}")
+    popen_kwargs = {} if os.name == "nt" else {"start_new_session": True}
+    # 输出写临时文件而不是管道：孙进程即使短暂存活也只能占文件句柄，
+    # 不会让读取方等到它退出（管道 EOF 取决于最后一个写端关闭）。
+    with tempfile.TemporaryFile(prefix="ai-dev-gate-git-") as sink:
+        try:
+            process = subprocess.Popen(
+                [git_executable()] + list(arguments), cwd=cwd,
+                stdout=sink, stderr=subprocess.STDOUT, env=env, **popen_kwargs)
+        except OSError as error:
+            raise CloudError(f"git {arguments[0]} 无法启动：{error}")
+        job = create_kill_job(process)
+        try:
+            try:
+                process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                terminate_process_tree(process, job)
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    pass
+                raise CloudError(f"git {arguments[0]} 超时（{timeout} 秒）")
+        finally:
+            close_kill_job(job)
+        sink.seek(0)
+        output = sink.read().decode("utf-8", errors="replace")
+    if process.returncode not in allowed:
+        output = compact_error(output or f"exit {process.returncode}")
         raise CloudError(f"git {arguments[0]} 失败：{output}")
-    return result
+    return subprocess.CompletedProcess(arguments, process.returncode, output)
 
 
 def validate_repo_url(repo, provider="auto"):
@@ -371,15 +514,21 @@ def scan_privacy(root):
             issues.append(f"{rel}: 敏感文件名")
             continue
         try:
-            text = path.read_bytes().decode("utf-8", errors="replace")
+            raw = path.read_bytes()
         except OSError as error:
             issues.append(f"{rel}: 无法读取（{error}）")
             continue
-        for label, pattern in SECRET_PATTERNS + EXTRA_PRIVACY_PATTERNS:
-            if pattern.search(text):
-                issues.append(f"{rel}: 疑似{label}")
+        labels = set()
+        paths = set()
+        # 编码不是脱敏：UTF-16 原文转文本视图，Base64 解出明文后回扫（F-12-04/F-71）。
+        for view in text_views(raw):
+            view_labels, view_paths = scan_text_leaks(view, EXTRA_PRIVACY_PATTERNS)
+            labels |= view_labels
+            paths |= view_paths
+        for label in sorted(labels):
+            issues.append(f"{rel}: 疑似{label}")
         # 机器路径扫描不限扩展名：白名单外的沉默不是干净（.log/.vue/无扩展名都查）。
-        for label in find_abs_paths(text):
+        for label in sorted(paths):
             issues.append(f"{rel}: 机器绝对路径（{label}）")
     return issues
 
@@ -681,10 +830,19 @@ def restore_casebook(casebook, config_file, yes=False, dry_run=False):
             raise
 
 
+def prompt_text(prompt, hint):
+    """交互读取；Git Bash 等环境把 /dev/null 当 tty 时 input 会抛 EOFError，
+    必须转成带操作指引的业务错误，不能把裸 traceback 抛给用户（F-403）。"""
+    try:
+        return input(prompt).strip()
+    except (EOFError, OSError):
+        raise CloudError(f"非交互环境无法读取输入；{hint}")
+
+
 def setup_config(args):
     repo = args.repo
     if not repo and sys.stdin.isatty():
-        repo = input("GitHub/Gitee 仓库链接：").strip()
+        repo = prompt_text("GitHub/Gitee 仓库链接：", "请显式传 --repo <仓库链接>")
     if not repo:
         raise CloudError("setup 需要 --repo；安装方应先询问用户仓库链接")
     parsed = validate_repo_url(repo, args.provider)
@@ -695,7 +853,8 @@ def setup_config(args):
     elif args.allow_public:
         visibility = "public"
     elif sys.stdin.isatty():
-        answer = input("确认该仓库为私有仓库？[y/N] ").strip().lower()
+        answer = prompt_text("确认该仓库为私有仓库？[y/N] ",
+                             "请显式加 --confirm-private；公开仓库加 --allow-public").lower()
         if answer != "y":
             raise CloudError("未确认私有仓库；如确实使用公开仓库，请明确加 --allow-public")
         visibility = "private"
@@ -835,7 +994,7 @@ def seed_remote(remote, branch, files):
 
 def selftest():
     passed = 0
-    total = 47
+    total = 52
 
     def check(condition, label):
         nonlocal passed
@@ -936,6 +1095,21 @@ def selftest():
         (probe / "neg.md").write_text("订单号 123456789012345678 与 sk-short 不算密钥\n", encoding="utf-8")
         check(not scan_privacy(probe), "非证件事务号与短 sk- 串不误报")
         (probe / "neg.md").unlink()
+        (probe / "enc.md").write_text(
+            "encoded" + ": " + base64.b64encode(("ghp_" + "D" * 30).encode()).decode(),
+            encoding="utf-8")
+        check(any("enc.md" in i and "github-token" in i for i in scan_privacy(probe)),
+              "Base64 编码令牌被解码复扫命中")
+        (probe / "enc.md").unlink()
+        (probe / "u16.md").write_bytes(("ghp_" + "E" * 30 + "\n").encode("utf-16"))
+        check(any("u16.md" in i and "github-token" in i for i in scan_privacy(probe)),
+              "UTF-16 编码令牌被解码复扫命中")
+        (probe / "u16.md").unlink()
+        (probe / "plain-b64.md").write_text(
+            "note: " + base64.b64encode(b"a normal sentence, not a secret").decode(),
+            encoding="utf-8")
+        check(not scan_privacy(probe), "普通 Base64 文本不误报")
+        (probe / "plain-b64.md").unlink()
 
         token = "ghp_" + "B" * 30
         redacted = compact_error(
@@ -1180,6 +1354,35 @@ def selftest():
         unconfigured = backup_casebook(str(casebook), str(root / "absent2" / "cloud.json"))
         check(unconfigured["status"] == "not_configured",
             "未配置 backup 仍本地放行不报错")
+
+        slow_remote = root / "slow.git"
+        init_bare(slow_remote)
+        slow_repo = "--upload-pack=sleep 20; " + slow_remote.as_posix()
+        started = time.monotonic()
+        try:
+            run_git(["ls-remote", "--heads", slow_repo, "refs/heads/main"], timeout=2)
+            raise AssertionError("慢仓库未超时")
+        except CloudError as error:
+            elapsed = time.monotonic() - started
+            check("超时" in str(error) and elapsed < 6,
+                  "git 超时按墙钟返回（子进程树被终止，不等孙进程）")
+
+        import builtins
+        original_input = builtins.input
+
+        def eof_input(prompt=""):
+            raise EOFError("EOF when reading a line")
+
+        try:
+            builtins.input = eof_input
+            try:
+                prompt_text("链接：", "请显式传 --repo <仓库链接>")
+                raise AssertionError("EOF 未转为业务错误")
+            except CloudError as error:
+                check("--repo" in str(error) and "EOF" not in str(error),
+                      "非交互 EOF 转为带操作指引的业务错误")
+        finally:
+            builtins.input = original_input
 
         probe_code = ("import sys; sys.path.insert(0, r'" + HERE + "'); "
                       "import cloud_casebook as c; print(c.GIT_TIMEOUT)")

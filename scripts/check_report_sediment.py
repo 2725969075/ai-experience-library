@@ -6,19 +6,25 @@
   python scripts/check_report_sediment.py <report.md> [more.md ...]
   python scripts/check_report_sediment.py --selftest
 
-规则：与 stop_gate 同一口径——全文出现任一完成宣称词（共用 stop_gate.CLAIM_WORDS）时，
+规则：与 stop_gate 同一口径——全文出现任一完成宣称（共用 stop_gate.has_completion_claim，
+含「已修复/验证通过/全绿/修复完成/完成」及完成形态）时，
 整篇必须同时出现「新坑」「旧线」「资产」三个标签；标题式（## 新坑）与列表式（- 新坑：）都认。
 无宣称词的报告直接通过。脚本只验标签是否存在，不验内容真伪——内容真假仍由审查方看。
 
 退出码：0 = 全部满足；1 = 有缺失；2 = 用法错误。
 """
+import os
 import re
 import sys
 
+sys.dont_write_bytecode = True
+os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
 from stop_gate import has_completion_claim
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 LABELS = ("新坑", "旧线", "资产")
 
@@ -80,6 +86,9 @@ scripts/x.py
 CLAIM_ONLY = """验证通过，测试全绿，修改完成。
 """
 
+COMPLETION_ONLY = """任务已完成。新坑：无
+"""
+
 DISCUSSION = """本轮只是解释代码：check_all 自测全绿，没有改动文件。
 """
 
@@ -100,6 +109,10 @@ def selftest():
     claim_expected = got and got[0][1] == ["新坑", "旧线", "资产"]
     print(("PASS " if claim_expected else "FAIL ") + "反例：只宣称无三节应报红（与 stop_gate 同口径）")
     ok = ok and claim_expected
+    got = analyze(COMPLETION_ONLY)
+    completion_expected = got and got[0][1] == ["旧线", "资产"]
+    print(("PASS " if completion_expected else "FAIL ") + "反例：裸完成宣称缺节应报红")
+    ok = ok and completion_expected
     got = analyze(DISCUSSION)
     print(("PASS " if not got else "FAIL ") + "正例：讨论语境含弱宣称词应放行")
     ok = ok and not got

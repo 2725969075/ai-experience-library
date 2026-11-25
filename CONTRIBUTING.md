@@ -82,6 +82,8 @@ python scripts/manage_casebook.py create --source <草稿正文> --family <族�
 
 - [ ] `python scripts/check_all.py` 退出码 0；
 - [ ] `python scripts/check_skill.py` 退出码 0；
+- [ ] 发布包用 `git archive` 打包，或手工剔除 `.git`、`.idea`、`__pycache__`、`*.pyc/*.pyo`、`*.tmp/*.bak*/*.log`；
+- [ ] 解压后 `python scripts/check_skill.py --release .` 退出码 0，并记录文件数；包内没有嵌套 `SKILL.md`；
 - [ ] 新案例已脱敏、查重并更新账目；草稿计数与转正链一致；
 - [ ] `python scripts/manage_casebook.py --selftest` 退出码 0；
 - [ ] `python scripts/cloud_casebook.py --selftest` 退出码 0，且未访问真实账号；

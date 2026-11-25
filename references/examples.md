@@ -28,8 +28,10 @@ python scripts/check_report_sediment.py report.md
 
 ```text
 FAIL report.md
-  - ## 登录页白屏: 缺 资产
+  - （全文）: 缺 资产
 ```
+
+（脚本按全文口径报缺节位置，不逐节定位。）
 
 补上资产再跑：
 
@@ -64,6 +66,8 @@ PASS report.md
 ## 示例三：从空案例库创建第一个案例
 
 ### 1. 初始化空库
+
+命令在 Skill 根目录（包含 `scripts/` 的目录）执行；从其他目录调用时用脚本绝对路径。
 
 ```bash
 python scripts/init_casebook.py

@@ -22,10 +22,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
 from check_skill import TEXT_EXT
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CASEBOOK = str(Path.home() / ".ai-casebook")
@@ -128,7 +132,7 @@ def migrate(base, dry_run):
 def selftest():
     import tempfile
     passed = 0
-    total = 10
+    total = 11
 
     def check(condition, label):
         nonlocal passed
@@ -202,6 +206,14 @@ def selftest():
               "手册索引链接同步重写")
         code, out = run([os.path.join(HERE, "check_casebook.py"), "--casebook", str(base)])
         check(code == 0, "迁移后独立账目校验全绿")
+
+        # 历史库里的重复正式编号必须被迁移收尾的账目校验拦住，不能静默带过。
+        for suffix in ("a", "b"):
+            dup = base / "cases" / f"C-900_{suffix}.md"
+            dup.write_text((base / "cases" / "_drafts" / "D-001_迁移自测形状.md")
+                           .read_text(encoding="utf-8"), encoding="utf-8")
+        code, out = run([os.path.abspath(__file__), "--casebook", str(base)])
+        check(code == 1 and "编号重复" in out, "迁移收尾账目拦截重复正式编号")
 
         clash = Path(temp, "clash")
         clash.mkdir()

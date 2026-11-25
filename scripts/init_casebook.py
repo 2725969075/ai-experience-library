@@ -5,6 +5,9 @@
 用法：
   python scripts/init_casebook.py [--target <path>] [--force]
 
+在 Skill 根目录（包含 scripts/ 的目录）执行；从其他目录调用时用脚本绝对路径，
+否则 shell 找不到 scripts/init_casebook.py（F-402）。
+
 默认目标：~/.ai-casebook
 种子来源：assets/casebook_seed/
 
@@ -21,6 +24,8 @@ from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(SCRIPT_DIR)
