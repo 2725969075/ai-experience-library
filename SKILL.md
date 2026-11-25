@@ -94,7 +94,7 @@ when_to_use: 命中任一加载条件（开工、调试第三轮、结论被推�
 4. 方案写明命中编号/手册名；没有命中就写“已查，无匹配”。
 5. 调试中踩到环境或工具坑，先回索引对形状，再继续试错。
 
-首次使用先运行 `python scripts/init_casebook.py`。Phase 1 的 v2 索引使用 `search_memory.py`；真实库在 Phase 5 迁移前仍是 legacy 索引，继续按旧索引只读，不强行 rebuild。
+首次使用先运行 `python scripts/init_casebook.py`。Phase 1 的 v2 索引使用 `search_memory.py`；真实库在 Phase 5 切换确认前仍是 legacy 索引，继续按旧索引只读，不强行 rebuild；Phase 5 staging 只是副本，不等同已切换。
 
 ### 2. 先定验证判据
 
@@ -330,6 +330,7 @@ hook 只能注入上下文/记录事实，不阻断、不能代替模型调用 S
 - `docs/design/phase2-reflection-contract.md`：Phase 2 A/B 反思与事件捕获契约（v1.0 基线）。
 - `docs/design/phase3-sync-contract.md`：Phase 3 单向云同步契约（v1.0 基线）。
 - `docs/design/phase4-platform-contract.md`：Phase 4 平台适配/hook/遵循度契约（v1.0 基线）。
+- `docs/design/phase5-migration-contract.md`：Phase 5 迁移/切换契约（staging；真实切换需二次确认）。
 - `docs/test/real-adherence-log.md`：结构化真实遵循度记录（不作门禁）。
 - `references/protocol-v3.4.md`：机器红线、事故触发、沉淀结构与验收细则。
 - `references/startup-prompt.md`：可直接粘贴的短版启动词。

@@ -11,6 +11,12 @@
 > 3. 切换前后各有 manifest 与 `check_all` 双基线。
 > 4. 切换失败回滚路径明确。
 > 5. 真实库切换执行前单独经产品负责人确认；Phase 5 期间遵循度观察并行累积（元任务与编码任务分开统计）。
+>
+> **已确认补充（冻结）：**
+> 1. 真实库与测试库编号独立；文档引用编号必须注明所属库；现有 C-032~C-036 均指测试库。
+> 2. 31 条 C 迁移后 `updated_at` 统一为迁移时间且全部相同；C worksheet 逐条标注 `updated_at=migration_time`。
+> 3. P5-6 写死对账恒等式：C=42（31 旧 + 11 新候选）、D 归档 16、索引行=42、_drafts 剩 0；复核后变化需重算并说明。
+> 4. 切换二次确认先做三项人工检查：肉眼抽查 3~5 条 C 迁移后全文、核对 16 行 D 分类、验证 legacy 备份完整性；三项通过后才批准切换。
 
 ---
 
@@ -23,7 +29,7 @@
 | C 元数据 | 补 v2 元数据；状态默认 provisional；source/scope 按证据；created_at 有明确回退规则 | 31 条旧 C 只有 `家族`，无日期/状态 | 不伪造可信度；回退值在 worksheet 标注 |
 | D 分类 | `new_case` / `link_archive` / `archive_only` / `blocked` 四类；同根因不合并进旧 C | 合并会改旧 C 正文/变体，违反零改动 | 同根因 D 只归档并记录 related；后续合并另批确认 |
 | D 归档 | 移到 `archive/drafts/`，文件原样保留，不删除 | 保留历史证据 | `_drafts/README` 更新为指向归档 |
-| 编号 | 新 C 从 staging 当前最大 C 编号 +1；D 编号不复用、不改名 | 保持历史引用 | 真实库新 C 从 C-032 起（以 staging 实际最大值为准） |
+| 编号 | 新 C 从 staging 当前最大 C 编号 +1；D 编号不复用、不改名；真实库与测试库编号独立 | 保持历史引用；避免跨库误读 | 真实库 staging 新 C 从 C-032 起（以实际最大值为准）；文档引用必须注明所属库；现有 C-032~C-036 均指测试库 |
 | 切换 | 备份真实库 → 原子换入 staging → 双基线复核；失败回滚 | 明确回滚路径 | 不换路径、不改默认路径；切换需二次确认 |
 | 前置基线 | legacy 库新增 `check_all --baseline legacy`；当前 `check_all --integration` 在 legacy 上会因 v2 重建退出 1 | 实测发现；不能拿会红的基线做验收 | 实现前必须先补 legacy 基线模式 |
 | cloud/hook | 不触碰云同步、真实库 hook 继续挂起 | Phase 3/4 冻结边界 | 切换后不同步、不启用 hook |
@@ -90,7 +96,7 @@
 | `confidence` | 默认 `low`；有明确证据可 `medium`；`verified` 必须 `medium`/`high` |
 | `source` | 按正文证据推断：用户纠正/自我发现/执行失败/成功方法/复盘；无法判断 → `task_retrospective`，worksheet 标注 `source_inferred` |
 | `created_at` | ① `创建日期`（31 条 C 均无）；② 正文中最早明确日期（如 `**事故**（YYYY-MM-DD）` 或变体日期）；③ 无任何日期 → 迁移日期，worksheet 标注 `created_at_fallback=migration_date`；不写入正文 |
-| `updated_at` | 迁移执行时间 |
+| `updated_at` | 迁移执行时间；31 条 C **统一为同一个迁移时间**；C worksheet 逐条标注 `updated_at=migration_time`。与 Phase 1“不伪造 updated_at”自洽：这是本次真实迁移操作时间，不是编造的历史更新时间 |
 | `hit_count` | 旧 `命中次数` 有则沿用；无则 0；不猜 |
 | `tags` | 2~5 个来自正文的关键词；不写项目内部编号/日期 |
 | `related` | 从旧 `参见` 或正文识别有效 C-/D- 编号；目标缺失时 WARN，不阻断；正文不改 |
@@ -99,6 +105,13 @@
 
 - 31 条 C 的逐条 scope/status/confidence/source/created_at 由 AI 填 **C 迁移工作表**（迁移实施时生成，产品负责人复核），脚本只校验枚举与证据字段，不做语义判断。
 - 任何 `verified` 必须有 worksheet 证据行（真实执行/复现/用户确认），否则脚本拒绝。
+
+### 3.1a 长红线迁移例外（实施发现，待 staging 复核确认）
+
+- 旧 C/D 的原文红线超过 30 字时，“正文零改动”禁止改写红线；迁移元数据增加 `legacy_redline：true`。
+- checker/model 对该标记只 WARN、不报错；`update`/`status` 保留该字段；新写案例（`create`）不生成该字段，仍按 ≤30 严格校验。
+- 当前 staging：23 条旧 C + 真实 staging C-032/C-035/C-036/C-037 使用该标记；未改动任何红线原文。
+- 若产品负责人不接受该例外，只能选择“改写红线”或“保持 legacy”，两者都与正文零改动/updated_at 补充冲突；需另行裁决后重建 staging。
 
 ### 3.2 迁移步骤（staging）
 
@@ -188,7 +201,7 @@ check_casebook.py --casebook <staging> --mode strict/auto
 
 ### 5.4 切换执行（需二次确认）
 
-1. 产品负责人审核 staging 的 manifest、双基线、body hash 表、D 分类表；**单独确认**后才可执行。
+1. 产品负责人审核 staging 的 manifest、双基线、body hash 表、D 分类表；**二次确认要求：肉眼抽查 3~5 条 C 迁移后全文、核对 16 行 D 分类、验证 legacy 备份完整性；三项全部通过后才批准切换。**
 2. 获取切换锁；复核真实库 manifest 仍等于 pre-real.json；复核 staging manifest/check 仍通过。
 3. 真实库整体备份到 `~/.ai-casebook-legacy-backup-<timestamp>`（含全部文件与目录权限；不删除）；写切换日志 `~/.ai-dev-gate/switch-journal.json`。
 4. 原子换入：将真实库改名为备份（或备份后移走），将 staging 改名为 `~/.ai-casebook`；路径不变，不改默认配置。
@@ -232,7 +245,7 @@ check_casebook.py --casebook <staging> --mode strict/auto
 | P5-3 C 正文零改动 | 31 条 C 在 staging 迁移前后 `C_file_no_meta_hash` | 31/31 相等；失败即中止 |
 | P5-4 D 分类 | 16 行工作表；每行有证据、动作、目标、理由 | 16/16 有决定；无未分类；blocked 有隔离 |
 | P5-5 D→C 哈希 | new_case 的 D 正文段 vs 新 C 正文段 | 全部相等；D 归档哈希不变 |
-| P5-6 索引/规则 | staging v2 重建、对账、Rules 归档、_drafts README | check_casebook/check_all 退出 0 |
+| P5-6 索引/规则 | staging v2 重建、对账、Rules 归档、_drafts README；**对账恒等式（写死）：C=42（31 旧 + 11 新候选）、D 归档 16、索引行=42、_drafts 剩 0** | check_casebook/check_all 退出 0；恒等式成立；若逐文件复核改变动作，必须重算并说明 |
 | P5-7 切换演练 | 在临时副本上注入备份/换入/post-check 失败 | 每次回滚到 pre manifest；legacy 基线 0 |
 | P5-8 中断恢复 | 在切换日志各状态模拟进程退出 | 可恢复/回滚；无半切换状态 |
 | P5-9 隐私 | staging `privacy_filter` 扫描 | BLOCK 有隔离/人工决定记录；不自动改正文 |
@@ -262,7 +275,7 @@ check_casebook.py --casebook <staging> --mode strict/auto
 | `scripts/migrate_casebook_v2.py` | 新增：staging 迁移、C 元数据、D 分类/归档、body hash、索引重建、校验 |
 | `scripts/switch_casebook.py` | 新增：备份、原子换入、journal、post-check、回滚；需显式二次确认参数 |
 | `scripts/check_all.py` | 新增 `--baseline legacy`（只读，不 v2 rebuild） |
-| `scripts/check_casebook.py` | 仅按需补 legacy 基线输出；不放松 v2 校验 |
+| `scripts/check_casebook.py` / `casebook_model.py` | 仅按需补 legacy 基线输出；v2 新案例不放松；迁移长红线通过 `legacy_redline` 标记 WARN（3.1a，待确认） |
 | `SKILL.md` / `references/startup-prompt.md` | 真实库在切换前 legacy 只读；切换后 v2；不自动切换 |
 | `docs/test/phase5-test-report.md` | 实现后新增：四分类 + 真实遵循度 |
 

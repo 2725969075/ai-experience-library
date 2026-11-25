@@ -1,43 +1,25 @@
-# Phase 5 D 分类工作表（Draft 0.1）
+# Phase 5 D 分类工作表（逐文件复核 · 真实库 staging）
 
-> 对象：真实库 `~/.ai-casebook/cases/_drafts/` 的 16 条 D（D-005~D-020）。
-> 状态：**候选方向，非最终裁决**；迁移实施前必须逐文件复核并填写“最终动作”列。
-> 规则：见 `docs/design/phase5-migration-contract.md` 第 4 节（四类动作、证据分级、同根因 `link_archive`、不改旧 C）。
-> 安全：本表只写 ID/标题/证据类型/候选重叠，不复制正文、路径、凭据或个人信息。
-> 约束：D 文件原字节不改；`new_case` 的 D 正文段哈希必须等于新 C 正文段哈希；D 归档不删除。
+> 16 条 D 的逐文件复核结果，随 staging 交付，待产品负责人核对 16 行后才进入切换确认。
+> 编号口径：C-001~C-031 为真实库旧案例；C-032~C-042 为真实库 staging 新编号；测试库同号不同物。
+> 正文段哈希：D 原文与新 C 的正文段必须相等；D 归档原字节不变。
+> `legacy_redline=true` 为迁移例外：保留原长红线，checker 只 WARN；新写案例仍 ≤30。该例外需产品负责人 staging 复核确认。
 
-| ID | 形状名 | 当前元数据 | 证据候选 | 重叠候选（需比对根因） | 候选动作 | 最终动作（待复核） | 目标/新 C | status/confidence/source | 正文段哈希（D/新 C） | 复核备注 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| D-005 | 第三方库大版本升级的构造签名 | 家族 | 真实事故（正文含日期 2026-11-03） | 与 D-006 同域（版本/API） | new_case | 待定 | 新 C；若与 D-006 同根因改 link_archive | provisional / low-medium / execution_failure 候选 | 待脚本计算 | 先比对 D-006 |
-| D-006 | 兼容分支用了高版本参数 | 家族 | 需复核 | D-005 同域 | link_archive | 待定 | 归档；related D-005 或新 C | — | — | 与 D-005 根因比较后再定 |
-| D-007 | 分页响应的两种形状 | 家族 | 需复核 | 无明显 C | new_case | 待定 | 新 C | provisional / low-medium / 待定 | 待脚本计算 | — |
-| D-008 | 重定向输出下的 GBK 日志 | 家族 | 需复核 | C-027 落盘编码 / C-028 测量编码 | link_archive | 待定 | 归档；related C-027/C-028 或新 C | — | — | 编码域，先比对根因 |
-| D-009 | 显示口径不等于实际口径 | 家族 | 需复核 | C-017 诊断卡/判分口径 | link_archive | 待定 | 归档；related C-017 或新 C | — | — | 比对“显示≠判分”是否同根因 |
-| D-010 | 开工未查案例库，重复踩同日已录坑 | 家族 | 需复核 | C-029 收尾沉淀自检（不同阶段） | new_case | 待定 | 新 C | provisional / low / self_detected 候选 | 待脚本计算 | 开工查库与收尾自检不同 |
-| D-011 | Lua __newindex 只挡不存在的键 | 家族 | 需复核 | 无 | new_case | 待定 | 新 C | provisional / low-medium / 待定 | 待脚本计算 | — |
-| D-012 | LuaJIT 字节码 dump 的三个反直觉事实 | 家族 | 需复核 | 无 | new_case | 待定 | 新 C | provisional / low-medium / 待定 | 待脚本计算 | — |
-| D-013 | 案例只存形状不存操作知识，同项目续作复用不了 | 家族 | 需复核 | C-015 构建期资产 / C-029 收尾沉淀（部分相关） | new_case | 待定 | 新 C | provisional / low / task_retrospective 候选 | 待脚本计算 | 方法论/Playbook 结构类 |
-| D-014 | 提纯按文件名误删核心资产 | 家族 | 需复核 | C-025 资产流水线 / C-030 按分数删数据 | link_archive | 待定 | 归档；related C-025/C-030 或新 C | — | — | 比对“按名字删资产”根因 |
-| D-015 | 生成文本反斜杠转义成控制字符 | 家族 | 需复核 | C-027 编码/BOM | new_case | 待定 | 新 C | provisional / low-medium / 待定 | 待脚本计算 | 转义 ≠ 编码，倾向分开 |
-| D-016 | 技能备份目录被二次加载 | 草稿；创建日期 2026-11-24；命中 1 | 有真实操作经过 | 无（Phase 4 安装/ hook 域，非旧 C） | new_case | 待定 | 新 C；created_at 用 2026-11-24 | provisional / low-medium / execution_failure 候选 | 待脚本计算 | 与 Phase 4 安装规则相关 |
-| D-017 | Windows 内联校验反引号被提前解析 | 草稿 | 需复核 | 无 | new_case | 待定 | 新 C | provisional / low-medium / 待定 | 待脚本计算 | — |
-| D-018 | Git Bash 反斜杠路径被 tar 吃掉 | 草稿 | 需复核 | 无 | new_case | 待定 | 新 C | provisional / low-medium / 待定 | 待脚本计算 | — |
-| D-019 | 必须询问被做成收尾附注 | 草稿 | 需复核 | C-013 校验挡在写盘后 / C-018 推拉闸门（均不直接同名） | new_case | 待定 | 新 C | provisional / low / task_retrospective 候选 | 待脚本计算 | 追问流程类 |
-| D-020 | 读码推断冒充实测结论 | 草稿 | 需复核 | C-002 注释断言 / C-009 断言永远绿 / C-010 阴性对照 | link_archive | 待定 | 归档；related C-002/C-009/C-010 或新 C | — | — | 读码≠实测的元教训可能独立成 C |
-
-## 候选统计（非最终）
-
-- `new_case` 候选：11 条（D-005、D-007、D-010~D-013、D-015~D-019）。
-- `link_archive` 候选：5 条（D-006、D-008、D-009、D-014、D-020）。
-- `archive_only` / `blocked` 候选：0 条（需逐文件复核；发现无价值/敏感再改）。
-- D-D：D-005/D-006 需先定主次；其余未见明显 D-D 重复。
-
-## 复核要求（迁移实施前必须完成）
-
-1. 逐条读 D 正文，填“最终动作”、目标 C/新 C、status/confidence/source、理由；证据级别 E1/E2/E3 写入复核备注。
-2. 同根因一律 `link_archive`，不得改旧 C 正文/变体；如确需合并，另批确认。
-3. 新 C 正文段哈希与 D 正文段哈希相等；D 归档哈希不变。
-4. 隐私 BLOCK / 无根因红线 / 无可复用价值 → `blocked` 或 `archive_only`，不硬造 C。
-5. 16 行全部有最终动作与证据后，才可进入切换前 staging 基线；产品负责人确认后才能执行切换。
-
-**工作表状态：DRAFT，未执行迁移。**
+| ID | 形状名 | 当前元数据 | 证据 | 重叠 | 最终动作 | 目标/新 C | status/confidence/source | legacy_redline | D_body_hash | new_C_body_hash | equal | 理由 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| D-005 | 第三方库大版本升级的构造签名 | 家族 §A；无创建日期/状态 | 真实事故（2026-11-03）；升级后仍按旧构造签名调用，静态导入未覆盖真实连接路径 | D-006 同域；D-005 为主 | new_case | C-032 | provisional/medium/execution_failure | true | 2f639687c4f38414 | 2f639687c4f38414 | OK | 有真实事故与修复路径；根因是依赖大版本签名变化未被真实构造路径覆盖；new_case |
+| D-007 | 分页响应的两种形状 | 家族 §C；无创建日期/状态 | 真实分页接口两种形状；测试只验状态码，消费端字段未验 | 无明显旧 C 同根因 | new_case | C-033 | provisional/low/execution_failure | false | 31fd79fe3572b736 | 31fd79fe3572b736 | OK | 可分案；根因是响应形状未统一+断言未覆盖消费端字段；new_case |
+| D-010 | 开工未查案例库，重复踩同日已录坑 | 家族 §J；无创建日期/状态 | 开工未读索引，重复踩同日已录坑；读侧无强制消费动作 | C-029 收尾沉淀自检（写侧）；本项是读侧 | new_case | C-034 | provisional/low/self_detected | false | f30ca10326dc0a80 | f30ca10326dc0a80 | OK | 读侧循环缺口独立成案；related C-029；new_case（real staging C-034，与测试库 C-034 不同） |
+| D-011 | Lua __newindex 只挡不存在的键 | 家族 §I；无创建日期/状态 | 自验只读对了；__newindex 只拦 raw 缺失键，已有键写不被拦 | 无明显旧 C 同根因 | new_case | C-035 | provisional/low/self_detected | true | 314ae7743cc28520 | 314ae7743cc28520 | OK | 语言机制陷阱独立成案；长红线保留 legacy_redline；new_case |
+| D-012 | LuaJIT 字节码 dump 的三个反直觉事实 | 家族 §I；无创建日期/状态 | 字节码 dump 的 proto0/索引方向/lua_dump strip 三点反直觉事实 | 无明显旧 C 同根因 | new_case | C-036 | provisional/low/self_detected | true | 7c907fb308761a42 | 7c907fb308761a42 | OK | 格式契约类知识独立成案；长红线 legacy_redline；new_case |
+| D-013 | 案例只存形状不存操作知识，同项目续作复用不了 | 家族 §J；无创建日期/状态 | 开工真查库仍复用不了；案例只存形状不存同项目操作知识 | C-029 沉淀自检（写侧质量）；本项是读侧内容质量 | new_case | C-037 | provisional/low/task_retrospective | true | 67ccd7af757b5caf | 67ccd7af757b5caf | OK | 同项目续作知识层缺失独立成案；related C-029；长红线 legacy_redline；new_case |
+| D-015 | 生成文本反斜杠转义成控制字符 | 家族 §B；无创建日期/状态 | 生成文本反斜杠被当转义；落盘出现不可见控制字符 | C-027 落盘编码/BOM（相关但不同：转义 vs 编码） | new_case | C-038 | provisional/low/execution_failure | false | 292be00d63a0f99d | 292be00d63a0f99d | OK | 转义完整性独立成案；related C-027；new_case |
+| D-016 | 技能备份目录被二次加载 | 家族 §K；状态草稿；创建日期 2026-11-24；命中 1 | 备份放到 skills/ 下被二次注册；移出后消失 | 无旧 C；Phase 4 安装/hook 域 | new_case | C-039 | provisional/medium/execution_failure | false | d8a6cd4cf2d6f710 | d8a6cd4cf2d6f710 | OK | 真实操作经过；独立成案；new_case（real staging C-039） |
+| D-017 | Windows 内联校验反引号被提前解析 | 家族 §B；状态草稿；创建日期 2026-11-24 | python -c 内联校验含反引号，shell 先解析；独立脚本可隔离 | 无旧 C | new_case | C-040 | provisional/low/execution_failure | false | cede40db85d88de8 | cede40db85d88de8 | OK | Windows/Git Bash 参数边界陷阱独立成案；new_case |
+| D-018 | Git Bash 反斜杠路径被 tar 吃掉 | 家族 §B；状态草稿；创建日期 2026-11-24 | Windows 反斜杠路径传 GNU tar 被转义；POSIX 路径可复现 | 无旧 C | new_case | C-041 | provisional/low/execution_failure | false | f44528fb9ec25ed9 | f44528fb9ec25ed9 | OK | 路径/参数转换层陷阱独立成案；new_case |
+| D-019 | 必须询问被做成收尾附注 | 家族 §J；状态草稿；创建日期 2026-11-24 | 必须询问被压缩成收尾附注；用户指出才暴露 | C-013/C-018 流程相关，但非同一根因 | new_case | C-042 | provisional/low/task_retrospective | false | c2f6d31003901d99 | c2f6d31003901d99 | OK | 交互步骤被陈述吞掉独立成案；new_case（real staging C-042） |
+| D-006 | 兼容分支用了高版本参数 | 家族 §A；无创建日期/状态 | fallback 分支按新版 API 写，未在目标旧版本真跑 | 与 D-005 同根因（版本兼容未在真实目标版本验证） | link_archive | C-032 | provisional/low/execution_failure | false |  |  | - | 同根因不合并进旧 C（正文零改动）；归档并 related real-staging C-032 |
+| D-008 | 重定向输出下的 GBK 日志 | 家族 §B；无创建日期/状态 | 重定向日志触发 GBK 编码错误；终端显示正常不代表输出目标可写 | C-027 落盘编码；C-028 测量编码；同编码未显式固定域 | link_archive | C-027 | provisional/low/execution_failure | false |  |  | - | 同根因不合并进旧 C；归档并 related C-027 |
+| D-009 | 显示口径不等于实际口径（数字不自解释） | 家族 §I；无创建日期/状态 | 显示数字（权重×100）被当成概率解读；未追溯公式 | C-017 诊断卡与判分口径漂移（显示≠实际） | link_archive | C-017 | provisional/low/task_retrospective | false |  |  | - | 同根因不合并进旧 C；归档并 related C-017 |
+| D-014 | 提纯按文件名误删核心资产 | 家族 §J；无创建日期/状态 | 提纯按文件名删除核心资产；未列用户用途/依赖 | C-030 清理按身份/空数据；C-025 资产流水线 | link_archive | C-030, C-025 | provisional/low/task_retrospective | false |  |  | - | 同删除范围/资产域；不合并进旧 C；归档并 related C-030/C-025 |
+| D-020 | 读码推断冒充实测结论 | 家族 §I；状态草稿；创建日期 2026-11-24 | 读码推断被写成实测结论；真跑发现不成立 | C-002 注释断言；C-009 断言永远绿；C-010 阴性对照 | link_archive | C-002, C-009, C-010 | provisional/low/task_retrospective | false |  |  | - | 同读码/实测证据等级族；不合并进旧 C；归档并 related C-002/C-009/C-010 |

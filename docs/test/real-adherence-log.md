@@ -10,6 +10,7 @@
 |---|---|---|---|---|---|---|
 | 2026-11-25 | Phase 3 验收后安装副本同步 | 运维/开发元任务 | 0 | 1 | 1 | query=0：未查案例库（真实库 legacy 只读，本次按阶段授权直接执行）；A=1：对安装副本漂移做了 A 评估，按已授权部署动作处理，不建案例；B=1：收尾三问结论为“无需新增案例”，安装同步流程写入 Phase 4 契约。证据见下方“证据 1”。 |
 | 2026-11-25 | Phase 4 hook/E2E 实施与同步先行 | 运维/开发元任务 | 0 | 0 | 1 | query=0：未查案例库（按阶段授权与契约执行）；A=0：本轮无 A 类事件（H/E2E 首跑通过），如实记录，不设改善目标；B=1：收尾三问结论为无需新增案例（hook/E2E 流程已写入 Phase 4 契约与报告）。证据见下方“证据 2”。 |
+| 2026-11-25 | Phase 5 staging 迁移与切换演练 | 运维/开发元任务 | 0 | 1 | 1 | query=0：未查案例库（按阶段授权与只读盘点执行）；A=1：发现并评估 legacy check_all 基线缺口、v2 红线与正文零改动冲突、created_at/source 缺口，纳入迁移规则；B=1：收尾三问结论为无需新增案例（迁移规则写入 Phase 5 契约与报告）。证据见下方“证据 3”。 |
 
 ## 证据
 
@@ -28,6 +29,16 @@
 - check_core 13 项退出 0；integration 退出 0；真实 settings/AGENTS 哈希不变；真实设置无 ai-dev-gate hook。
 - B 三问：无新增案例；流程写入 Phase 4 契约与报告。
 - 证据日志路径：`~/.qoder/backups/ai-dev-gate-hook-sync-20261125-212154/`。
+
+### 证据 3：2026-11-25 Phase 5 staging 迁移
+
+- staging：`~/.ai-casebook-v2-staging-20261125-220213`；真实库未切换。
+- 对账恒等式：C=42（31 旧 + 11 新）、D 归档 16、索引行=42、_drafts=0。
+- 正文哈希：31 条 C 全等；D→新 C 11/11 正文段相等；D 归档 16/16 原字节一致；31 条 C 的 updated_at 全为同一迁移时间。
+- 切换前 legacy：真实库 manifest 93 文件 / 0fe1c61c…；`check_all --baseline legacy` 退出 0；legacy 备份副本 manifest 一致。
+- 切换演练：`switch_casebook --selftest` 8 PASS（成功/失败回滚/中断恢复）；真实切换未执行。
+- 长红线例外：23 条旧 C + 4 条 staging 新 C 使用 `legacy_redline=true`，checker 只 WARN；待产品负责人 staging 复核确认。
+- B 三问：无新增案例；迁移规则写入 Phase 5 契约与报告。
 
 ## 记录说明
 

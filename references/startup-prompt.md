@@ -17,7 +17,7 @@
 1. 优先运行 `python scripts/search_memory.py --casebook <库路径> --query "<关键词>" --limit 5`；小索引返回精简索引，大索引返回候选；默认排除 superseded/archived。
 2. 查 `~/.ai-casebook/playbooks/00_playbooks_index.md`（若存在）；命中案例或手册、候选详情（默认≤5条）读完再定方案。
 3. 方案写明命中编号/手册名；没有命中写“已查，无匹配”。
-4. 测试库或已迁移 v2 库使用 search_memory；真实库在 Phase 5 迁移前仍是 legacy 索引，按旧索引只读，不强行 rebuild。
+4. 测试库或已迁移 v2 库使用 search_memory；真实库在 Phase 5 切换确认前仍是 legacy 索引，按旧索引只读，不强行 rebuild；staging 不等于已切换。
 
 【真实验证】
 5. 没真跑、没解析结果、没独立期望，不许说“验证通过”。
