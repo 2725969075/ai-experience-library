@@ -33,6 +33,8 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 CHECK_SCRIPT = os.path.join(HERE, "check_casebook.py")
@@ -130,7 +132,8 @@ def terminate_process_tree(process, job=None):
             taskkill = os.path.join(system_root, "System32", "taskkill.exe")
             try:
                 subprocess.run([taskkill, "/F", "/T", "/PID", str(process.pid)],
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15,
+                               creationflags=CREATE_NO_WINDOW)
             except (OSError, subprocess.SubprocessError):
                 pass
     else:
@@ -236,7 +239,8 @@ def run_git(arguments, cwd=None, timeout=None, allowed=(0,)):
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GCM_INTERACTIVE"] = "Never"
     env["LC_ALL"] = "C"
-    popen_kwargs = {} if os.name == "nt" else {"start_new_session": True}
+    popen_kwargs = ({"creationflags": CREATE_NO_WINDOW} if os.name == "nt"
+                    else {"start_new_session": True})
     # 输出写临时文件而不是管道：孙进程即使短暂存活也只能占文件句柄，
     # 不会让读取方等到它退出（管道 EOF 取决于最后一个写端关闭）。
     with tempfile.TemporaryFile(prefix="ai-dev-gate-git-") as sink:
@@ -477,7 +481,8 @@ def check_casebook(path):
         result = subprocess.run(
             [sys.executable, CHECK_SCRIPT, "--casebook", str(path)],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace", timeout=30)
+            text=True, encoding="utf-8", errors="replace", timeout=30,
+            creationflags=CREATE_NO_WINDOW)
     except subprocess.TimeoutExpired:
         raise CloudError("案例库账目校验超时")
     if result.returncode != 0:
@@ -1002,7 +1007,8 @@ def init_temp_casebook(path):
     result = subprocess.run(
         [sys.executable, os.path.join(HERE, "init_casebook.py"), "--target", str(path)],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, encoding="utf-8", errors="replace")
+        text=True, encoding="utf-8", errors="replace",
+        creationflags=CREATE_NO_WINDOW)
     if result.returncode != 0:
         raise AssertionError(result.stdout)
 
@@ -1403,14 +1409,16 @@ def selftest():
         override = subprocess.run([sys.executable, "-c", probe_code],
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding="utf-8", errors="replace",
-                                  env=probe_env, timeout=30)
+                                  env=probe_env, timeout=30,
+                                  creationflags=CREATE_NO_WINDOW)
         check(override.returncode == 0 and override.stdout.strip() == "3",
               "git 超时可经 AI_DEV_GATE_GIT_TIMEOUT 调整")
         probe_env["AI_DEV_GATE_GIT_TIMEOUT"] = "abc"
         invalid = subprocess.run([sys.executable, "-c", probe_code],
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  text=True, encoding="utf-8", errors="replace",
-                                 env=probe_env, timeout=30)
+                                 env=probe_env, timeout=30,
+                                 creationflags=CREATE_NO_WINDOW)
         check(invalid.returncode != 0 and "正整数" in invalid.stdout,
               "非法超时值显式报错而非静默兜底")
 

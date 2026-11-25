@@ -27,6 +27,8 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
@@ -59,7 +61,8 @@ def digest_of(root):
 def run_check(casebook, mode):
     result = subprocess.run([PY, CHECK, "--casebook", casebook, "--mode", mode],
                             capture_output=True, text=True, encoding="utf-8",
-                            errors="replace", timeout=120)
+                            errors="replace", timeout=120,
+                            creationflags=CREATE_NO_WINDOW)
     return result.returncode, result.stdout + result.stderr
 
 

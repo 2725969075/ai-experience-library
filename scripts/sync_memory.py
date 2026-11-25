@@ -35,6 +35,8 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
 SCHEMA = "ai-dev-gate-sync-v1"
 LOCK_NAME = "cloud.lock"
 CONFIG_ENV = "AI_DEV_GATE_SYNC_CONFIG"
@@ -502,7 +504,7 @@ def trigger(casebook, config_file, wait=False, timeout=None, max_attempts=None, 
             "close_fds": True, "cwd": HERE,
         }
         if os.name == "nt":
-            kwargs["creationflags"] = 0x00000008 | 0x00000200
+            kwargs["creationflags"] = 0x00000008 | 0x00000200 | CREATE_NO_WINDOW
         else:
             kwargs["start_new_session"] = True
         process = subprocess.Popen(cmd, **kwargs)
@@ -757,7 +759,7 @@ def selftest():
             [sys.executable, os.path.abspath(__file__), "sync",
              "--casebook", str(book7), "--config", str(token_cfg), "--format", "json"],
             cwd=HERE, env=env7, capture_output=True, text=True, encoding="utf-8",
-            timeout=10)
+            timeout=10, creationflags=CREATE_NO_WINDOW)
         check(run7.returncode == 2 and token7 not in (run7.stdout + run7.stderr),
               "T7 同步配置含凭据 -> 退出2/不回显")
         state7_path = Path(state_path(str(token_cfg)))
@@ -791,7 +793,7 @@ def selftest():
              "--origin", "execution_failure", "--scope", "global",
              "--confidence", "low", "--dedup-checked"],
             cwd=os.path.dirname(HERE), env=env9, capture_output=True,
-            text=True, encoding="utf-8", timeout=30)
+            text=True, encoding="utf-8", timeout=30, creationflags=CREATE_NO_WINDOW)
         elapsed9 = time.perf_counter() - started
         print("T9_LOCAL_CREATE_SECONDS {:.3f}".format(elapsed9))
         check(manage.returncode == 0 and elapsed9 < 3.0,
@@ -845,7 +847,7 @@ def selftest():
              "--timeout", "2", "--max-attempts", "1", "--backoff", "0",
              "--format", "json"],
             cwd=HERE, env=env13, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, encoding="utf-8")
+            text=True, encoding="utf-8", creationflags=CREATE_NO_WINDOW)
         deadline = time.monotonic() + 5
         locked_state = {}
         while time.monotonic() < deadline:
@@ -861,7 +863,7 @@ def selftest():
              "--timeout", "1", "--max-attempts", "1", "--backoff", "0",
              "--format", "json"],
             cwd=HERE, env=env13, capture_output=True, text=True, encoding="utf-8",
-            timeout=5)
+            timeout=5, creationflags=CREATE_NO_WINDOW)
         elapsed13 = time.monotonic() - started
         print("T13_SECOND_TRIGGER_SECONDS {:.3f}".format(elapsed13))
         second_result = json.loads(second.stdout) if second.stdout.strip() else {}
@@ -893,7 +895,7 @@ def selftest():
              "--timeout", "1", "--max-attempts", "1", "--backoff", "0",
              "--format", "json"],
             cwd=HERE, env=env14, capture_output=True, text=True, encoding="utf-8",
-            timeout=10)
+            timeout=10, creationflags=CREATE_NO_WINDOW)
         check(crashed.returncode == 17, "T14 状态写入中断退出 17")
         intact = json.loads(Path(state_path(cfg14)).read_text(encoding="utf-8"))
         print("T14_STATE_AFTER " + json.dumps(intact, ensure_ascii=False))
@@ -932,7 +934,7 @@ def selftest():
              "--origin", "execution_failure", "--scope", "global",
              "--confidence", "low", "--dedup-checked"],
             cwd=os.path.dirname(HERE), env=env16, capture_output=True,
-            text=True, encoding="utf-8", timeout=30)
+            text=True, encoding="utf-8", timeout=30, creationflags=CREATE_NO_WINDOW)
         check(created16.returncode == 0 and "CREATED" in created16.stdout
               and "dedup-checked=yes" in created16.stdout,
               "T16 新进程 create 成功")
@@ -950,7 +952,7 @@ def selftest():
              "--casebook", str(book16), "--query", "跨阶段端到端形状",
              "--limit", "5", "--format", "json"],
             cwd=os.path.dirname(HERE), capture_output=True, text=True,
-            encoding="utf-8", timeout=30)
+            encoding="utf-8", timeout=30, creationflags=CREATE_NO_WINDOW)
         recalled_data = json.loads(recalled.stdout) if recalled.stdout.strip() else {}
         check(any(item.get("name") == "跨阶段端到端形状"
                   for item in recalled_data.get("candidates", [])),
@@ -971,7 +973,7 @@ def selftest():
              "--origin", "execution_failure", "--scope", "global",
              "--confidence", "low", "--dedup-checked"],
             cwd=os.path.dirname(HERE), env=env17local, capture_output=True,
-            text=True, encoding="utf-8", timeout=30)
+            text=True, encoding="utf-8", timeout=30, creationflags=CREATE_NO_WINDOW)
         check(created17.returncode == 0, "T17 本地写入成功")
         before17 = sync_digest(book17)[0]
         slow17 = root / "remote17.git"
@@ -986,7 +988,8 @@ def selftest():
              "--casebook", str(book17), "--config", cfg17,
              "--timeout", "10", "--max-attempts", "1", "--backoff", "0",
              "--format", "json"],
-            cwd=HERE, env=env17, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            cwd=HERE, env=env17, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=CREATE_NO_WINDOW)
         deadline = time.monotonic() + 5
         state17 = {}
         while time.monotonic() < deadline:

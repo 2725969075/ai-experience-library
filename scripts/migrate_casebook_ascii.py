@@ -26,6 +26,8 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CASEBOOK = str(Path.home() / ".ai-casebook")
 TOKEN_MAP = {
@@ -117,7 +119,8 @@ def migrate(base, dry_run):
     result = subprocess.run(
         [sys.executable, os.path.join(HERE, "check_casebook.py"), "--casebook", str(base)],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, encoding="utf-8", errors="replace", timeout=120)
+        text=True, encoding="utf-8", errors="replace", timeout=120,
+        creationflags=CREATE_NO_WINDOW)
     print(result.stdout.strip())
     if result.returncode != 0:
         print("FAIL 迁移后账目校验未通过（文件已改名，按失败清单人工修复）")
@@ -175,7 +178,8 @@ def selftest():
 
     def run(args):
         result = subprocess.run([sys.executable] + args, capture_output=True,
-                                text=True, encoding="utf-8", errors="replace")
+                                text=True, encoding="utf-8", errors="replace",
+                                creationflags=CREATE_NO_WINDOW)
         return result.returncode, (result.stdout or "")
 
     with tempfile.TemporaryDirectory(prefix="migrate-ascii-selftest-") as temp:

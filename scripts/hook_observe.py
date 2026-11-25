@@ -19,6 +19,8 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
 REMINDER = "ai-dev-gate: 会话结束提醒 → 按 SKILL 执行 B 三问；本 hook 不阻断。\n"
 
 
@@ -70,7 +72,7 @@ def selftest():
         valid = subprocess.run(
             [sys.executable, os.path.abspath(__file__)],
             input=json.dumps({"hook_event_name": "Stop"}).encode("utf-8"),
-            capture_output=True, env=env)
+            capture_output=True, env=env, creationflags=CREATE_NO_WINDOW)
         check(valid.returncode == 0, "合法事件退出 0")
         check(b"block" not in valid.stdout.lower(), "不输出阻断决定")
         check(os.path.isfile(log) and len(open(log, encoding="utf-8").read().splitlines()) == 1,
@@ -78,7 +80,9 @@ def selftest():
         bad_log = os.path.join(temp, "bad.log")
         bad = subprocess.run(
             [sys.executable, os.path.abspath(__file__)], input=b"{not-json",
-            capture_output=True, env=dict(os.environ, AI_DEV_GATE_OBSERVE_LOG=bad_log))
+            capture_output=True,
+            env=dict(os.environ, AI_DEV_GATE_OBSERVE_LOG=bad_log),
+            creationflags=CREATE_NO_WINDOW)
         check(bad.returncode == 0 and b"fail-open" in bad.stderr, "坏输入放行并留痕")
         check(not os.path.exists(bad_log), "坏输入不写观察日志")
     print("RESULT: {} PASS".format(passed))

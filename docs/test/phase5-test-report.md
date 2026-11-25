@@ -6,6 +6,7 @@
 > staging：`~/.ai-casebook-v2-staging-20261125-220213`
 > 真实库：`~/.ai-casebook`，**未切换、未改写**；legacy 备份副本见 3.2
 > 环境：Python 3.9.12 / Windows / Git Bash
+> 环境预检说明：本机 selftest 的超时注入用例（T9/T13）会主动终止 git 子进程，产生 0x800700E8（管道关闭）属预期测试行为；“真实失败”判定必须区分“超时注入导致的预期失败”与“非预期 spawn 失败”，不得混算。
 
 ---
 
@@ -40,6 +41,7 @@
 | staging 集成基线 | `check_all --integration --casebook <staging>` 退出 0 |
 | D 分类 | 最终 11 `new_case` / 5 `link_archive`；16 行均有证据、动作、目标/理由 |
 | 切换脚本 selftest | 8 PASS：成功、post-check 失败回滚、backed_up 中断恢复 |
+| 环境预检修复 | 12 个脚本的 subprocess 派发点加 Windows `CREATE_NO_WINDOW`；`sync_memory` 53 PASS、`check_platform` 27 PASS、`check_all` 退出 0；窗口监测 0 新增 |
 | 真实库未变 | manifest 仍 93 / 393,625 / `0fe1c61c…` |
 
 ### 2.2 已真实执行但失败/发现
@@ -70,7 +72,7 @@
 - 断电/内核崩溃级切换中断（只测进程级 backed_up 恢复）。
 - 真实库 hook、真实远端、其他平台、真实编码任务遵循度样本。
 - 31 条 C 的 source/scope 逐条语义复核（当前保守默认）。
-- 安装副本最终零漂移（报告后执行）。
+- 安装副本最终零漂移（本次修复后出现 12 个脚本及文档漂移，未同步；待授权后按 Phase 4 硬验收执行）。
 
 ---
 
@@ -160,6 +162,8 @@ switch_casebook --selftest：8 PASS
 - `docs/design/phase5-d-classification.md`：逐文件复核后的最终动作
 - `SKILL.md` / `references/startup-prompt.md`：真实库切换前 legacy 只读；staging 不等于已切换
 - `docs/test/real-adherence-log.md`：第 3 条元任务样本
+- `scripts/`（12 个含 subprocess 的文件）：Windows `CREATE_NO_WINDOW` 覆盖 36 个显式调用 + 2 个 kwargs 分支；`check_all` 显式传 stdout/stderr
+- `docs/test/phase5-test-report.md` / `docs/test/phase5-pending.md`：环境预检与 0x800700E8 判定口径
 
 ### 未修改
 
@@ -180,4 +184,42 @@ Phase 5 staging 交付完成，真实库未切换。
 
 - 等待产品负责人：3~5 条 C 迁移后全文抽检、16 行 D 分类核对、legacy 备份完整性确认；三项通过后进入切换审批，再单独批准真实切换。
 - 长红线 `legacy_redline` 例外需在 staging 复核时一并确认。
-- 真实库 hook 继续挂起；云同步未触发；安装副本在报告后按 Phase 4 硬验收同步。
+- 真实库 hook 继续挂起；云同步未触发；安装副本未在本次范围同步（只读检查为 12 个脚本及文档漂移），待授权后按 Phase 4 硬验收执行。
+
+---
+
+## 七、环境预检（2026-11-25 修复复核）
+
+### 7.1 范围与写入边界
+
+- 本节是第六节停止声明后的环境预检补充；不改变“真实库未切换、staging 未变更”的停止状态。
+- 本节属于 Phase 5 环境预检，不是 staging 迁移、不是真实库切换。
+- 只改技能源码与测试文档；未写真实库、测试库、staging、安装副本、云端/远端。
+- 只读复核：真实库 manifest `93 / 393,625 / 0fe1c61c…`，与 `pre-real-manifest.json` `MATCH`；staging manifest `107 / 454,042 / 6488ed4b…`，与 `staging-manifest.json` `MATCH`；测试库 `100 / 414,468 / 4cddba7a…`，与既有基线一致。
+
+### 7.2 修复内容
+
+- `scripts/` 内 12 个含 `subprocess` 的文件统一增加 Windows 条件常量；36 个显式 `subprocess.run/Popen` 调用全部传 `creationflags=CREATE_NO_WINDOW`；另有 2 个 `**kwargs` 分支在 Windows 路径注入（`sync_memory` 后台 worker、`cloud_casebook.run_git`）。
+- `sync_memory` 的 detached worker 保留 `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`，叠加 `CREATE_NO_WINDOW`。
+- `check_all` 显式传 `stdout=sys.stdout, stderr=sys.stderr`：Git Bash 下 `CREATE_NO_WINDOW` 会使默认继承的子进程输出丢失，显式传句柄后恢复子检查输出。
+- 未改测试断言、未放宽任何 PASS 条件。
+
+### 7.3 selftest 结果（修复后）
+
+| 命令 | 结果 | PASS / 证据 |
+|---|---|---|
+| `python scripts/sync_memory.py --selftest` | exit 0 | 53 PASS；T9 0.535s、T13 0.453s（check_all 内） |
+| `python scripts/check_platform.py --selftest` | exit 0 | 27 PASS |
+| `python scripts/check_all.py` | exit 0 | core green；sync 53、platform 27、privacy 47、manage 15、search 14、ascii 10、cloud 50、skill scanner 8、casebook 7 |
+| 窗口枚举监测 | 0 新增可见窗口 | 运行 sync selftest 期间每 50ms 采样；git/error/#32770/ConsoleWindowClass 命中 0 |
+
+### 7.4 0x800700E8 判定口径
+
+- T9/T13 的超时注入会主动终止 git 子进程，产生 0x800700E8（管道关闭）；这是预期测试行为，不计入“真实失败”。
+- 非预期 spawn 失败（如 `OSError`、`FileNotFoundError`、`PermissionError`、非注入导致的异常退出）必须单独计入真实失败；两类不得混算。
+- 本机修复后重跑未出现阻塞 selftest 的弹窗；窗口枚举未发现新增可见窗口。桌面 UI 的最终肉眼确认仍建议由产品负责人复核一次。
+
+### 7.5 安装副本与待授权项
+
+- 只读 `check_skill.py --installed`：安装副本缺少 `docs/test/phase5-pending.md`，且 13 个文件内容不同（12 个脚本 + 本文档）；未覆盖、未同步。
+- 该漂移使 Phase 4“安装副本零漂移”硬验收暂不满足；需按“备份 → 同步 → `check_skill --installed` 退出 0 且漂移清零”补做，属于 staging 之外的写操作，等待明确授权。

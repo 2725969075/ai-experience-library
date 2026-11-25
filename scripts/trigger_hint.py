@@ -26,6 +26,8 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_STATE_DIR = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "sessions")
 STATE_TTL_HOURS = 24
@@ -113,13 +115,16 @@ def selftest():
         payload = json.dumps({"prompt": "又失败了，还是打不开", "cwd": temp},
                              ensure_ascii=False).encode("utf-8")
         r = subprocess.run([sys.executable, os.path.abspath(__file__)], input=payload,
-                           capture_output=True, env=dict(os.environ, AI_DEV_GATE_STATE_DIR=temp))
+                           capture_output=True, env=dict(os.environ, AI_DEV_GATE_STATE_DIR=temp),
+                           creationflags=CREATE_NO_WINDOW)
         good = r.returncode == 0 and b"hookSpecificOutput" in r.stdout and b"ai-dev-gate" in r.stdout
         print(("PASS " if good else "FAIL ") + f"hook 模式输出 JSON (exit={r.returncode})")
         if not good:
             failed += 1
         bad = subprocess.run([sys.executable, os.path.abspath(__file__)], input=b"{not-json",
-                             capture_output=True, env=dict(os.environ, AI_DEV_GATE_STATE_DIR=temp))
+                             capture_output=True,
+                             env=dict(os.environ, AI_DEV_GATE_STATE_DIR=temp),
+                             creationflags=CREATE_NO_WINDOW)
         good = bad.returncode == 0 and b"fail-open" in bad.stderr
         print(("PASS " if good else "FAIL ") + f"坏输入放行并留痕 (exit={bad.returncode})")
         if not good:

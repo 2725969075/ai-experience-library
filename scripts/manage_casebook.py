@@ -36,6 +36,8 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK_SCRIPT = os.path.join(HERE, "check_casebook.py")
 SYNC_SCRIPT = os.path.join(HERE, "sync_memory.py")
@@ -62,7 +64,8 @@ def trigger_sync(base):
     command = [sys.executable, SYNC_SCRIPT, "trigger",
                "--casebook", base, "--config", config, "--format", "json"]
     try:
-        subprocess.run(command, cwd=HERE, timeout=2, capture_output=True)
+        subprocess.run(command, cwd=HERE, timeout=2, capture_output=True,
+                       creationflags=CREATE_NO_WINDOW)
     except Exception as error:
         print("WARN sync: trigger failed: {}".format(type(error).__name__))
 
@@ -235,7 +238,8 @@ def run_checker(base):
         result = subprocess.run(
             [sys.executable, CHECK_SCRIPT, "--casebook", base, "--mode", "auto"],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace", timeout=CHECK_TIMEOUT)
+            text=True, encoding="utf-8", errors="replace", timeout=CHECK_TIMEOUT,
+            creationflags=CREATE_NO_WINDOW)
     except subprocess.TimeoutExpired:
         raise CasebookError("账目校验超时（{} 秒）".format(CHECK_TIMEOUT))
     return result

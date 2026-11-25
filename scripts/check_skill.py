@@ -321,6 +321,7 @@ def selftest():
     import shutil
     import subprocess
     import tempfile
+    create_no_window = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     passed = 0
     total = 8
     with tempfile.TemporaryDirectory(prefix="check-skill-selftest-") as temp:
@@ -331,7 +332,7 @@ def selftest():
             handle.write('PATH = "D:' + '/tools/case.md"\n')
         bad = subprocess.run([sys.executable, os.path.abspath(__file__), copy],
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             text=True, encoding="utf-8", errors="replace", timeout=120)
+                             text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=create_no_window)
         if bad.returncode == 1 and "zz_abs_probe" in bad.stdout and "机器绝对路径" in bad.stdout:
             passed += 1
             print("PASS 代码文件里的盘符路径被扫描命中")
@@ -343,7 +344,7 @@ def selftest():
             handle.write("token" + ": " + base64.b64encode(("ghp_" + "F" * 30).encode()).decode() + "\n")
         bad64 = subprocess.run([sys.executable, os.path.abspath(__file__), copy],
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               text=True, encoding="utf-8", errors="replace", timeout=120)
+                               text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=create_no_window)
         if bad64.returncode == 1 and "zz_b64_probe" in bad64.stdout and "疑似密钥" in bad64.stdout:
             passed += 1
             print("PASS 代码文件里的 Base64 编码密钥被解码复扫命中")
@@ -354,7 +355,7 @@ def selftest():
         os.makedirs(packaged_git)
         badgit = subprocess.run([sys.executable, os.path.abspath(__file__), copy],
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, encoding="utf-8", errors="replace", timeout=120)
+                                text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=create_no_window)
         if badgit.returncode == 1 and "发布副本不应包含 .git" in badgit.stdout:
             passed += 1
             print("PASS 发布副本携带 .git 被拒绝")
@@ -367,7 +368,7 @@ def selftest():
             handle.write("---\nname: ai-dev-gate\ndescription: backup copy\n---\n")
         twin_run = subprocess.run([sys.executable, os.path.abspath(__file__), copy],
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                  text=True, encoding="utf-8", errors="replace", timeout=120)
+                                  text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=create_no_window)
         if twin_run.returncode == 1 and "同名 Skill 副本" in twin_run.stdout:
             passed += 1
             print("PASS 加载目录同名 Skill 副本被机械检查拦下")
@@ -376,7 +377,7 @@ def selftest():
         shutil.rmtree(twin)
         good = subprocess.run([sys.executable, os.path.abspath(__file__), copy],
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              text=True, encoding="utf-8", errors="replace", timeout=120)
+                              text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=create_no_window)
         if good.returncode == 0:
             passed += 1
             print("PASS 移除探针后副本全绿")
@@ -389,7 +390,7 @@ def selftest():
             handle.write("---\nname: ai-dev-gate\ndescription: backup copy\n---\n")
         nested_run = subprocess.run([sys.executable, os.path.abspath(__file__), copy],
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    text=True, encoding="utf-8", errors="replace", timeout=120)
+                                    text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=create_no_window)
         if nested_run.returncode == 1 and "嵌套 SKILL.md" in nested_run.stdout:
             passed += 1
             print("PASS 包内嵌套 SKILL.md 被拒绝")
@@ -407,7 +408,7 @@ def selftest():
         release_bad = subprocess.run(
             [sys.executable, os.path.abspath(__file__), "--release", copy],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace", timeout=120)
+            text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=create_no_window)
         if (release_bad.returncode == 1 and "缓存/临时文件" in release_bad.stdout
                 and "__pycache__" in release_bad.stdout and "debug.log" in release_bad.stdout):
             passed += 1
@@ -419,7 +420,7 @@ def selftest():
         release_good = subprocess.run(
             [sys.executable, os.path.abspath(__file__), "--release", copy],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace", timeout=120)
+            text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=create_no_window)
         if release_good.returncode == 0 and "发布包无缓存/临时文件" in release_good.stdout:
             passed += 1
             print("PASS 发布模式干净副本全绿并输出文件数")

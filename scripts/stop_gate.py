@@ -27,6 +27,8 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
 CLAIM_WORDS = ("已修复", "验证通过", "测试全绿", "全绿", "修复完成", "修改完成",
                "修好了", "已经修好", "搞定了", "问题解决了", "修复完毕",
                "根因是", "根因找到", "找到原因", "已解决")
@@ -208,14 +210,16 @@ def selftest_pipe():
             env = dict(env_base, AI_DEV_GATE_CONFIG=config)
             r = subprocess.run([sys.executable, os.path.abspath(__file__)],
                                input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                               capture_output=True, env=env)
+                               capture_output=True, env=env,
+                               creationflags=CREATE_NO_WINDOW)
             good = r.returncode == want and (needle is None or needle.encode("utf-8") in r.stderr)
             print(("PASS " if good else "FAIL ") + name + f" (exit={r.returncode})")
             if not good:
                 failed += 1
         r = subprocess.run([sys.executable, os.path.abspath(__file__)],
                            input=b"{not-json", capture_output=True,
-                           env=dict(env_base, AI_DEV_GATE_CONFIG=absent))
+                           env=dict(env_base, AI_DEV_GATE_CONFIG=absent),
+                           creationflags=CREATE_NO_WINDOW)
         good = r.returncode == 0 and b"fail-open" in r.stderr
         print(("PASS " if good else "FAIL ") + f"管道·坏输入放行并留痕 (exit={r.returncode})")
         if not good:

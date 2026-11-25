@@ -27,6 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DEFAULT_TEST_CASEBOOK = os.path.join(os.path.expanduser("~"), ".ai-casebook-test")
 DEFAULT_INSTALLED = os.path.join(os.path.expanduser("~"), ".qoder", "skills", "ai-dev-gate")
+CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 CORE_CHECKS = [
     ("skill structure", [sys.executable, "scripts/check_skill.py"]),
@@ -51,7 +52,8 @@ def run_check(name, cmd, cwd=ROOT):
     print("\n" + "=" * 64)
     print("RUN {}: {}".format(name, " ".join(cmd[1:])))
     print("=" * 64, flush=True)
-    result = subprocess.run(cmd, cwd=cwd)
+    result = subprocess.run(cmd, cwd=cwd, stdout=sys.stdout, stderr=sys.stderr,
+                            creationflags=CREATE_NO_WINDOW)
     return result.returncode
 
 

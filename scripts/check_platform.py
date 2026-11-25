@@ -25,6 +25,8 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PY = sys.executable
@@ -62,7 +64,8 @@ def tree_digest(root):
 
 def run(cmd, input_text=None, env=None, timeout=60):
     return subprocess.run(cmd, input=input_text, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", env=env, timeout=timeout)
+                          encoding="utf-8", errors="replace", env=env, timeout=timeout,
+                          creationflags=CREATE_NO_WINDOW)
 
 
 def hook_commands(settings_path, event=None):
