@@ -135,6 +135,8 @@ PASS T15 远端不再包含已删除文件
 - 旧 `cloud_casebook.py backup` 仍使用旧的 `scan_privacy` 路径；Phase 3 自动同步走 `sync_memory.py` + `cloud.scan_sync_snapshot`（基于 `privacy_filter`）。旧命令保留为兼容手动工具，不在 Phase 3 自动同步验收路径内。
 - `sync_memory.py` 未加入 `check_skill.REQUIRED`；它由 `check_all` 的 `sync memory` 自测覆盖。发布包文件完整性由 `check_skill --release` 另行检查（本轮未跑发布包构建）。
 - 安装副本同步只做只读漂移报告，未覆盖；按约定留到 Phase 4 前授权。
+- `manage` 的 `update/status` 触发与 `create` 共用同一 `trigger_sync`，但 T9 只对 `create` 做了 3 秒计时；`update/status` 未分别计时。
+- `manage` 对 trigger 子进程设 2 秒保护超时；T9 的 0.764s 包含该调用。超时只产生 WARN，不改变本地退出码。
 - T14 验证的是进程级中断，未验证断电、内核崩溃或文件系统损坏等硬件级中断。
 - T9 的 3 秒上限仅在本机一次实测（0.764s），不是跨机器性能承诺。
 
