@@ -12,6 +12,7 @@ Rules frozen in docs/design/phase3-sync-contract.md:
 import argparse
 import base64
 import contextlib
+import hashlib
 import json
 import os
 import shutil
@@ -133,11 +134,52 @@ def log_path():
     return os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "sync.log")
 
 
+def iter_sync_files(root):
+    for path in cloud.walk_files(root):
+        rel = path.relative_to(root).as_posix()
+        name = path.name.lower()
+        if name.endswith((".tmp", ".bak", ".lock")):
+            continue
+        if rel.startswith("archive/index-backup-"):
+            continue
+        yield path
+
+
+def sync_digest(root):
+    digest = hashlib.sha256()
+    count = 0
+    total = 0
+    for path in sorted(iter_sync_files(root),
+                       key=lambda item: item.relative_to(root).as_posix()):
+        rel = path.relative_to(root).as_posix()
+        size = path.stat().st_size
+        digest.update(rel.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(str(size).encode("ascii"))
+        digest.update(b"\0")
+        digest.update(cloud.file_hash(path).encode("ascii"))
+        digest.update(b"\n")
+        count += 1
+        total += size
+    return digest.hexdigest(), count, total
+
+
+def copy_sync_snapshot(source, target):
+    source = Path(source)
+    target = Path(target)
+    target.mkdir(parents=True, exist_ok=True)
+    for path in iter_sync_files(source):
+        rel = path.relative_to(source)
+        destination = target / rel
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, destination)
+
+
 def pending_now(casebook, state):
     if not casebook or not os.path.isdir(casebook):
         return bool(state.get("pending", True))
     try:
-        digest, _, _ = cloud.snapshot_digest(casebook)
+        digest, _, _ = sync_digest(casebook)
     except Exception:
         return True
     if state.get("status") == "synced" and state.get("manifest_hash") == digest:
@@ -173,7 +215,7 @@ def mark_synced(config_file, state, result, casebook):
     pending = False
     if os.path.isdir(casebook):
         try:
-            current, _, _ = cloud.snapshot_digest(casebook)
+            current, _, _ = sync_digest(casebook)
             pending = current != digest
         except Exception:
             pending = True
@@ -259,7 +301,7 @@ def make_conflict_copy(casebook, state, error):
     target = Path(conflict_root(), stamp)
     try:
         cloud.copy_snapshot(casebook, target / "casebook")
-        digest, count, total = cloud.snapshot_digest(casebook)
+        digest, count, total = sync_digest(casebook)
         cloud.atomic_json(target / "manifest.json", {
             "schema": SCHEMA,
             "at": cloud.utc_now(),
@@ -289,12 +331,12 @@ def attempt_push(casebook, config, state, timeout, state_dir):
     os.makedirs(state_dir, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="sync-", dir=state_dir) as temp:
         snapshot = os.path.join(temp, "snapshot")
-        cloud.copy_snapshot(casebook, snapshot)
+        copy_sync_snapshot(casebook, snapshot)
         cloud.check_casebook(snapshot)
         blocked, warned = cloud.scan_sync_snapshot(snapshot)
         if blocked:
             raise SyncBlocked(blocked, warned)
-        local_digest, count, total = cloud.snapshot_digest(snapshot)
+        local_digest, count, total = sync_digest(snapshot)
         repo = config["repo"]
         branch = config["branch"]
         subdir = config.get("subdir", "")
@@ -500,7 +542,7 @@ def status_payload(casebook, config_file):
     digest = None
     if casebook and os.path.isdir(casebook):
         try:
-            digest, _, _ = cloud.snapshot_digest(casebook)
+            digest, _, _ = sync_digest(casebook)
         except Exception:
             digest = None
     return 0, {
@@ -591,6 +633,8 @@ def selftest():
 
         # T1 first push
         book1 = new_book("book1")
+        (book1 / "archive").mkdir(exist_ok=True)
+        (book1 / "archive" / "index-backup-test.md").write_text("backup", encoding="utf-8")
         remote1 = root / "remote1.git"
         cloud.init_bare(str(remote1))
         cfg1 = make_config("cfg1", str(remote1))
@@ -599,6 +643,10 @@ def selftest():
         state1 = read_state(cfg1)
         check(state1.get("pending") is False and state1.get("retry_count") == 0,
               "T1 pending=false / retry=0")
+        verify1 = root / "verify1"
+        cloud.clone_repo(str(remote1), str(verify1), "main")
+        check(not (verify1 / "archive" / "index-backup-test.md").exists(),
+              "T1 归档备份不进入同步")
 
         # T2 unreachable local path
         book2 = new_book("book2")
