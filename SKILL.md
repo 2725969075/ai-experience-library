@@ -86,13 +86,15 @@ when_to_use: 命中任一加载条件（开工、调试第三轮、结论被推�
 
 ### 1. 开工查库
 
-1. 读 `~/.ai-casebook/00_index.md` 全文，按项目名和关键词检索 `cases/` 与 `cases/_drafts/`。
-2. 读 `~/.ai-casebook/playbooks/00_playbooks_index.md`（若存在），查本项目操作手册。
-3. 命中后先读对应案例详情或手册，再定方案。
+1. 优先调用 `python scripts/search_memory.py --casebook <库路径> --query "<任务关键词>" --limit 5`：
+   - 小索引（active < 阈值，默认 200）返回精简索引 `entries`；大索引返回候选 `candidates`（≤5）。
+   - 默认排除 `superseded` / `archived`；项目任务加 `--project <项目名>`。
+2. 读 `playbooks/00_playbooks_index.md`（若存在），查本项目操作手册。
+3. 命中后只打开候选详情（默认不超过 5 条）或手册，再定方案。
 4. 方案写明命中编号/手册名；没有命中就写“已查，无匹配”。
 5. 调试中踩到环境或工具坑，先回索引对形状，再继续试错。
 
-首次使用先运行 `python scripts/init_casebook.py`。空案例库是合法状态，种子账目为 `0 = 0`。
+首次使用先运行 `python scripts/init_casebook.py`。Phase 1 的 v2 索引使用 `search_memory.py`；真实库在 Phase 5 迁移前仍是 legacy 索引，继续按旧索引只读，不强行 rebuild。
 
 ### 2. 先定验证判据
 
@@ -119,15 +121,86 @@ when_to_use: 命中任一加载条件（开工、调试第三轮、结论被推�
 
 ### 4. 收尾并沉淀
 
-1. 逐条过触发清单：调试超两轮、推翻结论、用户报障且首判不成立、验证通过后被推翻、修复耗时超预估两倍、产物/行为/最终交付物可疑、诊断式结论（根因/原因找到/问题解决）已给出。
-2. 汇报必须带“新坑 / 旧线 / 资产”三节；用户要求跳过时按「触发判定 · 用户要求跳过」记录，不得静默跳过。
-3. 命中触发条件时，先查正式索引和草稿区；同形状草稿用 `manage_casebook.py hit --note` 累计次数，新形状用 `create` 建草稿并计 1，未命中写“无”，禁凑数。
-4. 草稿第 2 次命中仍为草稿，第 3 次由脚本自动转正；不足 3 次由人工 `promote` 或 `discard`，旧草稿不猜历史次数。
-5. 产出可复用操作知识时，固化到 `playbooks/<项目名>/manual.md` 和 `assets/`，登记手册索引。
-6. 更新索引对账行、健康行、转正链和草稿数，运行 `python scripts/check_casebook.py`。
-7. 启用云端备份后，直接修改 `playbooks/` 或 `assets/` 时必须运行 `python scripts/cloud_casebook.py backup`；受管写命令会自动触发。出现 `CLOUD BACKUP PENDING` 或退出码 2 时，只能报告“本地已写入、云端待备份”，不得报告全部完成。
+1. 实质任务以任何方式结束（成功、失败、放弃、中断）都执行 B 收尾反思；仅任务未开始与纯问答不触发。
+2. 按「记忆行为（A/B）」的过滤清单与四道门判断：值得记就走 `create`/`update`，不值得就在回复中写一句“本次无需沉淀”。
+3. 汇报写清验证状态；不强制三节或固定格式。用户或项目明确要求时再附三节。
+4. 写入必经脚本；失败按兜底规则一行披露，不把口头记录当沉淀。
+5. 产出可复用操作知识时，可按现有手工流程更新 `playbooks/<项目名>/manual.md` 并登记索引；Phase 2 不自动写 Playbook。
+6. 收尾可运行 `python scripts/check_casebook.py --casebook <库路径> --mode auto` 做聚合校验；脚本写入失败时不要手工改索引补救。
+7. Phase 2 的 v2 写命令不自动云备份；`cloud_casebook.py` 保留为手动工具，云同步改造留到 Phase 3。
 
-没有三节，不许说“已修复”；没有真实验证证据，不许说“验证通过”。
+没有真实验证证据，不许说“验证通过”。
+
+## 记忆行为（A/B）
+
+Phase 2 的记忆触发靠本指令，不接 hook；实际是否执行以会话观察为准，不承诺平台级确定性。完整规则见 `docs/design/phase2-reflection-contract.md`（v1.0 基线）。
+
+### A：事件驱动捕获
+
+出现以下任一事件，立即做一次价值判断（触发评估不等于必须写入）：
+
+- 用户明确纠正你的判断。
+- 你发现先前结论不成立。
+- 执行失败后调整成功，或重复无效方案后找到有效方案。
+- 发现隐蔽的环境/工具/版本陷阱。
+- 已有案例被新证据证明不准确或过时。
+- 同类错误再次发生（同根因、不同现象）。
+- 发现可复用的成功方法。
+- 用户明确要求沉淀某条经验。
+
+噪声不评估：拼写/参数笔误、预期内失败（种坏值、TDD 红灯）、单次网络抖动、装个依赖就好、已知常识报错、纯探索无结论、用户说不用记。
+
+顺序：确认真实证据（输出/原话/文件痕迹）→ 过四道门 → `search_memory` 查重并读候选详情 → 同根因 `update` / 新根因 `create` / 现象似根因不同 `create` 并 `related` → 写临时草稿 → 脚本写入 → 继续任务。同一任务同一根因只写一次；同一案例最多 `update` 一次（根因被推翻除外）。
+
+### B：收尾轻量反思
+
+实质任务以任何方式结束（成功、失败、放弃、中断）都执行三问；仅任务未开始与纯问答不触发：
+
+1. 本次是否有值得复用的新知识？
+2. 是否有旧知识需要修正？
+3. 是否形成值得长期保存的操作方法？
+
+不记录：普通常识、一次性命令、一次性任务细节、已有案例的完全重复、仅复述文档、未验证猜测、临时状态/进度、用户要求不存、敏感信息、纯过程叙述/情绪、填不出根因或红线。
+没有值得记的：在完成回复写一句“本次无需沉淀”；不建空记录、不更新无关文件、不添加三节。
+
+### 四道门与同类判定
+
+- 可复用门（任一）：避免重复犯错 / 缩短排查 / 改善决策 / 形成方法 / 揭示隐藏约束 / 修正旧知识 / 可迁移。
+- 证据门：真实执行输出、用户纠正原话或可复现实验；未验证猜测不写；单次观察要在事故或变体里注明“单次观察”。
+- 增量门：完全重复不写；同类必须有新证据才 `update`。
+- 安全门：通过脚本敏感扫描，且语义上不含凭据、个人身份、未公开数据。
+
+可复用性判断：拿掉项目名、日期、文件名、临时数据后还成立吗？不成立就是一次性任务细节，不写。
+同类看根因：同根因不同现象算同类（`update`）；现象相似根因不同算两类（`create` + `related`）；写不出共同根因就不合并。
+作用域：依赖项目目录、私有脚本、专属命令 → `--scope project --project <短名>`；工具/语言/平台通用行为 → `--scope global`；不确定先记 project，确认跨项目后再建 global 并 `related` 原案例。
+source：用户纠正 `user_correction`；自我纠错 `self_detected`；执行失败后修复 `execution_failure`；成功方法 `successful_method`；收尾反思 `task_retrospective`；修正旧知识派生 `knowledge_update`。
+新案例固定 provisional + low；A/B 不调用 `status`，不自动 `verified`。
+
+### 草稿与写入
+
+- 草稿放系统临时目录 `ai-dev-gate-drafts/`，不放进案例库。
+- 文件名：`<YYYYMMDD-HHMMSS>_<safe_name>.md`；`safe_name` 只保留字母/数字/中文/点/下划线/连字符，其余字符替换为 `-`，连续 `-` 合并，去首尾 `-`，截断 60 字符，空名用 `unnamed`。
+- 标题不带编号、正文不带元数据块；信号/事故/根因/红线必填，检查可省略，`*变体*` 必有首条证据。
+- 红线去首尾空白后完整长度 ≤30（含空格标点）；超长先删修饰词。
+- `create` 前必须 `search_memory` 查重并读候选详情，之后才加 `--dedup-checked`；成功输出必须包含 `dedup-checked=yes` 行。
+- 只用 `manage_casebook.py create/update` 写入；禁止直接写 `cases/`、`00_index.md`、`archive/`，禁止手工分配编号或改元数据。
+- 真实库在 Phase 5 迁移前仍是 legacy 索引，只读；Phase 2 写入只对 v2 测试库或已迁移库。
+
+### 敏感信息
+
+- 双闸：脚本正则硬拦截 + AI 语义过滤；脚本只拒绝、不改写。
+- 永不写入：密码/密钥/令牌/私钥、带凭据 URL、个人手机号/身份证/邮箱、含账户名的家目录路径、内部主机或客户数据、用户要求不存的信息。
+- 命中 BLOCK 后删除或抽象再重试；不得把原文贴进回复或报告；密钥类无豁免，用户要求也不写。
+- 私网 IP、其他机器绝对路径只告警、不阻止；能改写就改写。
+
+### 写入失败兜底
+
+- 结构/红线/同名/敏感/参数错误：修正草稿后重试，最多 2 轮（共 3 次 `create`）。
+- 索引不是 v2：不写；被授权的测试/开发库先 `rebuild-index --write --migrate-history`，真实库保持只读并报告。
+- legacy 目标：不写，说明 Phase 5 前只读。
+- 锁/权限/磁盘/脚本异常：停止重试，保留草稿。
+- 任何未写入都要在完成回复一行披露：`未沉淀：<形状名>（草稿 <路径>）；原因：<错误摘要>。`
+- 不得静默丢弃、不得把回复里的正文当“已记录”、不得绕过脚本手写案例或改索引。记忆失败不阻塞任务主线，但必须在回复中可见。
 
 ## 机器红线
 
@@ -138,19 +211,22 @@ when_to_use: 命中任一加载条件（开工、调试第三轮、结论被推�
 - **S5 产物闸门**：真读最终产物，禁止静默使用旧产物。
 - **S6 探针可信**：先验环境、前提和工具本身；前提不成立时退出码非 0。
 - **S7 过程收尾**：启动的进程、端口和外部调用必须关闭并复核。
-- **S8 完成宣称焊接**：完成宣称必须同时具备真实验证证据和沉淀三节。
+- **S8 完成宣称焊接**：完成宣称必须同时具备真实验证证据与记忆判定结论（已写入 / 无需沉淀 / 未沉淀披露）。
 - **S9 开工必查**：案例和操作手册必须先取后用，只存不取等于死账。
 - **S10 操作知识固化**：手册结论逐条标【实测】/【推算】/【未决】，资产拷贝到持久目录。
 
 ## 案例库怎么用
 
 - `cases/`：跨项目可复用的“形状层”案例；`playbooks/`：项目专属操作手册和脚本资产。
-- 新案例先查索引全文和草稿区；同形状草稿用 `hit` 追加变体并加 1，不建双编号。
-- 没有同形状时才用 `create --source <正文> --family <族名> --dedup-checked` 新建草稿，次数从 1 开始。
-- 第 2 次命中仍是草稿，第 3 次由脚本自动转正；不足 3 次由人工 `promote` 或 `discard`。
-- 草稿不进正式索引，转正前不作为规则依据；旧草稿没有计数时不得猜测。
+- 新案例用 `create` 分配 C- 编号，默认 `provisional` 并立即写入索引；同形状用 `update` 追加证据，不建双编号。
+- `create` 前先查重，之后才加 `--dedup-checked`；成功输出包含 `dedup-checked=yes` 行。
+- 写入前脚本扫描敏感信息；命中 BLOCK 即拒绝且零写入，删改草稿后重试。
+- 草稿放系统临时目录，文件名按 sanitize 规则生成，不放进案例库。
+- `update C-xxx --note` 追加变体并更新 hit_count/updated_at；不得重写事故/根因/红线。
+- `status C-xxx --to verified/superseded/archived --reason` 做可信度/生命周期迁移；verified 需要 medium/high confidence。
+- 旧 D-/legacy C- 在 Phase 5 前只读；不再新建 D-，不再使用三次命中。
+- 索引 v2 尾部只有对账行和转正链；健康行已退役，历史链在 `archive/ledger-history.md`。
 - 每条案例必须能回答：“它能让 AI 多识别出哪类变体？”答不出就不入库。
-- 索引尾部固定对账行、健康行和转正链；每次写操作后跑账目校验。
 
 ## 脚本
 
@@ -158,12 +234,18 @@ when_to_use: 命中任一加载条件（开工、调试第三轮、结论被推�
 
 ```bash
 python scripts/init_casebook.py
-python scripts/manage_casebook.py create --source <草稿正文> --family <族名> --dedup-checked
-python scripts/manage_casebook.py hit D-xxx --note "日期 + 新变体证据"
-python scripts/manage_casebook.py promote D-xxx --reason "<审查理由>" --dedup-checked
-python scripts/manage_casebook.py discard D-xxx --reason "<丢弃理由>"
-python scripts/manage_casebook.py status
+python scripts/manage_casebook.py create --casebook <库路径> --source <正文.md> \
+  --origin execution_failure --scope global --confidence low --dedup-checked
+python scripts/manage_casebook.py update C-xxx --casebook <库路径> --note "日期 + 新证据"
+python scripts/manage_casebook.py status C-xxx --casebook <库路径> --to verified \
+  --reason "<证据理由>" --confidence medium
+python scripts/manage_casebook.py list --casebook <库路径>
+python scripts/manage_casebook.py rebuild-index --casebook <库路径> --write --migrate-history
+python scripts/manage_casebook.py rebuild-index --casebook <库路径> --check
 python scripts/manage_casebook.py --selftest
+python scripts/privacy_filter.py --selftest
+python scripts/search_memory.py --casebook <库路径> --query "<关键词>" --limit 5
+python scripts/search_memory.py --selftest
 python scripts/cloud_casebook.py choose local
 python scripts/cloud_casebook.py setup --repo <GitHub/Gitee链接> --confirm-private
 python scripts/cloud_casebook.py status
@@ -171,7 +253,9 @@ python scripts/cloud_casebook.py backup
 python scripts/cloud_casebook.py restore --dry-run
 python scripts/cloud_casebook.py restore --yes
 python scripts/check_all.py
-python scripts/check_casebook.py
+python scripts/check_all.py --integration --casebook <库路径>
+python scripts/check_casebook.py --casebook <库路径> --mode auto
+python scripts/check_casebook.py --casebook <旧库> --mode legacy
 python scripts/migrate_casebook_ascii.py --casebook <旧中文案例库> --dry-run
 python scripts/check_report_sediment.py <report.md>
 python scripts/check_forbidden_patterns.py <path>
@@ -185,11 +269,15 @@ python scripts/trigger_hint.py --selftest
 
 `check_all.py` 只验证 Skill 自身、案例账目和闸门脚本，不替代目标项目的真实测试、构建或运行验证。
 
-## 完成汇报格式
+## 完成汇报（可选）
+
+不强制三节或固定格式。完成时至少写明：真实验证证据、退出码/解析结果，以及无法验证的缺口；记忆部分写清“已写入 / 本次无需沉淀 / 未沉淀及原因”。
+
+用户或项目明确要求时，可附：
 
 ```markdown
 ## 新坑
-本轮新踩的坑；有则写 D- 编号或归入的 C- 变体，无则写“无”。
+本轮新踩的坑；有则写 C- 编号/变体，无则写“无”。
 
 ## 旧线
 触碰了哪条红线或案例；写编号，并说明是差点违反还是被挡住。
@@ -198,16 +286,11 @@ python scripts/trigger_hint.py --selftest
 本轮产出的可复用脚本、断言或操作手册；附持久路径。
 ```
 
-收尾再答三问：
-
-1. 本轮命中哪些触发条件？
-2. 命中项是否已落到 D- 草稿、草稿变体、C- 变体或操作手册；是否已自动/人工转正？
-3. 索引对账行、健康行、转正链和草稿数是否已更新？
-
 ## 云端备份（可选）
 
 - 安装方必须向使用者提供选项（不启用/GitHub/Gitee）并记录选择：不启用运行 `cloud_casebook.py choose local`，启用走 `setup`。未记录选择时 Stop hook 会拦截完成宣称；不得代替使用者选择，未明确选择不得上传。
 - `status` 三态：无选择记录退出 3；已选纯本地退出 0；已配置按同步状态输出。
+- Phase 1 的 v2 写命令不会自动云备份；`cloud_casebook.py` 保留为手动工具，云同步改造留到 Phase 3。
 - 启用时只接受用户提供的 GitHub/Gitee 专用仓库，默认私有分支 `ai-dev-gate-casebook`；复用已有仓库时用独立子目录。
 - 使用系统 Git 凭据管理器或 SSH Agent，不索取、不保存、不把令牌写进仓库链接、配置或日志。
 - 上传前检查整个案例库（含手册、资产与 `.js` 等代码文件）的密钥、个人信息和机器绝对路径（反斜杠与正斜杠盘符路径都匹配，URL 不误报）；明文与 Base64、UTF-16 编码形态都会解码复扫（加密、压缩等其他编码不保证识别）；解码按候选数与总字节设预算上限，超出预算的超大文件不保证识别；发现问题即阻止上传，不自动改写内容。
@@ -233,11 +316,13 @@ Stop hook 只检查三节关键词和云端选择记录是否存在，不证明�
 
 ## 参考
 
+- `docs/design/phase1-data-contract.md`：Phase 1 v2 数据契约（案例格式/索引/检索/命令/校验）。
+- `docs/design/phase2-reflection-contract.md`：Phase 2 A/B 反思与事件捕获契约（v1.0 基线）。
 - `references/protocol-v3.4.md`：机器红线、事故触发、沉淀结构与验收细则。
 - `references/startup-prompt.md`：可直接粘贴的短版启动词。
 - `references/examples.md`：假绿、白屏和空库创建案例示例。
-- `assets/incident_ledger_template.md`：事故现场清单。
-- `assets/casebook_seed/`：空案例库种子。
+- `assets/incident_ledger_template.md`：事故现场清单（旧版可选）。
+- `assets/casebook_seed/`：空案例库种子（v2）。
 
 ## 边界
 
@@ -247,3 +332,4 @@ Stop hook 只检查三节关键词和云端选择记录是否存在，不证明�
 - 覆盖编码与非编码故障排查；纯问答、纯解释和纯排版润色不进入完整闸门。
 - 「使用了 Word/文档」不是触发理由；出现故障、损坏、反复失败或修复宣称才是。
 - 不承诺平台级确定性自动加载；自动入口是模型识别加接线提示，回归以实际会话为准。
+- Phase 2 不接 hook；A/B 记忆行为是否实际执行属于会话观察项，不以静态规则宣称已自动触发。

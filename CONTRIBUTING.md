@@ -21,10 +21,10 @@
 
 ### 2. 先查重
 
-1. 读 `00_index.md` 全文；
-2. 读 `cases/_drafts/` 下所有草稿；
-3. 命中草稿时用 `manage_casebook.py hit` 追加变体并加 1；
-4. 两边都无匹配才准备正文并用 `create` 新建草稿。
+1. 用 `search_memory.py` 或 v2 索引查重；
+2. 命中同形状 v2 案例时用 `manage_casebook.py update --note` 追加证据；
+3. 两边都无匹配才准备正文并用 `create` 新建 C- provisional 案例；
+4. legacy 库按旧索引只读；旧 D-/legacy C- 在 Phase 1 不更新。
 
 ### 3. 按模板写
 
@@ -37,18 +37,18 @@
 ### 5. 建稿与账目
 
 ```bash
-python scripts/manage_casebook.py create --source <草稿正文> --family <族名> --dedup-checked
+python scripts/manage_casebook.py create --casebook <库路径> --source <正文.md> \
+  --origin execution_failure --dedup-checked
 ```
 
-脚本分配 D- 编号、计数 1，并更新 X/Y 和草稿数。每次写操作后运行 `python scripts/check_casebook.py`，退出码为 0。
+脚本分配 C- 编号、状态 provisional、hit_count=0，并立即写入 v2 索引。每次写操作后运行 `python scripts/check_casebook.py --casebook <库路径> --mode auto`，退出码为 0。
 
 ### 6. 命中、转正与丢弃
 
-- 后续命中：`hit D-xxx --note "日期 + 新证据"`；第 2 次仍是草稿，第 3 次自动转正。
-- 不足 3 次人工转正：`promote D-xxx --reason "<理由>" --dedup-checked`。
-- 人工丢弃：`discard D-xxx --reason "<理由>"`，Y 回退 1；丢弃后 X>0 而 Y=0 会被拒绝并回滚。
-- 旧草稿没有计数时不得猜历史次数；人工转正缺少家族时用 `--family` 补齐。
-- 自动转正同轮更新详情、索引、草稿区、账目、转正链和引用；失败非 0 退出并回滚。
+- 后续证据：`update C-xxx --casebook <库路径> --note "日期 + 新证据"`；追加变体、hit_count+1、updated_at 更新。
+- 可信度/生命周期：`status C-xxx --casebook <库路径> --to verified/superseded/archived --reason "<理由>"`；verified 需要 medium/high confidence。
+- 旧 D-/legacy C- 在 Phase 1 只读，Phase 5 后开放；不再使用三次命中/promote/discard。
+- 写操作失败回滚；索引由案例重建，失败不留下半套状态。
 
 ## 二、修改规则
 
@@ -80,11 +80,12 @@ python scripts/manage_casebook.py create --source <草稿正文> --family <族�
 
 ## 五、重新发布前检查
 
-- [ ] `python scripts/check_all.py` 退出码 0；
+- [ ] `python scripts/check_all.py`（core）退出码 0；
+- [ ] `python scripts/check_all.py --integration --casebook <测试库>` 退出码 0（安装副本漂移默认只报告）；
 - [ ] `python scripts/check_skill.py` 退出码 0；
 - [ ] 发布包用 `git archive` 打包，或手工剔除 `.git`、`.idea`、`__pycache__`、`*.pyc/*.pyo`、`*.tmp/*.bak*/*.log`；
 - [ ] 解压后 `python scripts/check_skill.py --release .` 退出码 0，并记录文件数；包内没有嵌套 `SKILL.md`；
-- [ ] 新案例已脱敏、查重并更新账目；草稿计数与转正链一致；
+- [ ] 新案例已脱敏、查重并更新 v2 索引；对账行与转正链一致；
 - [ ] `python scripts/manage_casebook.py --selftest` 退出码 0；
 - [ ] `python scripts/cloud_casebook.py --selftest` 退出码 0，且未访问真实账号；
 - [ ] 包内没有真实案例库目录；
