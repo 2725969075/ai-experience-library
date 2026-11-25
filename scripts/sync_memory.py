@@ -915,6 +915,107 @@ def selftest():
         cloud.clone_repo(str(remote15), str(verify15), "main")
         check(not (verify15 / "extra15.txt").exists(), "T15 远端不再包含已删除文件")
 
+        # T16 cross-stage E2E: new process create -> auto sync -> new process recall
+        book16 = new_book("book16")
+        remote16 = root / "remote16.git"
+        cloud.init_bare(str(remote16))
+        cfg16 = make_config("cfg16", str(remote16))
+        draft16 = root / "draft16.md"
+        write_draft(str(draft16), "跨阶段端到端形状")
+        env16 = os.environ.copy()
+        env16[CONFIG_ENV] = cfg16
+        env16[LOG_ENV] = str(root / "sync.log")
+        env16[CONFLICT_ENV] = str(root / "conflicts")
+        created16 = subprocess.run(
+            [sys.executable, os.path.join(HERE, "manage_casebook.py"), "create",
+             "--casebook", str(book16), "--source", str(draft16),
+             "--origin", "execution_failure", "--scope", "global",
+             "--confidence", "low", "--dedup-checked"],
+            cwd=os.path.dirname(HERE), env=env16, capture_output=True,
+            text=True, encoding="utf-8", timeout=30)
+        check(created16.returncode == 0 and "CREATED" in created16.stdout
+              and "dedup-checked=yes" in created16.stdout,
+              "T16 新进程 create 成功")
+        deadline = time.monotonic() + 15
+        state16 = {}
+        while time.monotonic() < deadline:
+            state16 = read_state(cfg16)
+            if state16.get("status") == "synced":
+                break
+            time.sleep(0.1)
+        check(state16.get("status") == "synced" and state16.get("pending") is False,
+              "T16 自动同步达到 synced")
+        recalled = subprocess.run(
+            [sys.executable, os.path.join(HERE, "search_memory.py"),
+             "--casebook", str(book16), "--query", "跨阶段端到端形状",
+             "--limit", "5", "--format", "json"],
+            cwd=os.path.dirname(HERE), capture_output=True, text=True,
+            encoding="utf-8", timeout=30)
+        recalled_data = json.loads(recalled.stdout) if recalled.stdout.strip() else {}
+        check(any(item.get("name") == "跨阶段端到端形状"
+                  for item in recalled_data.get("candidates", [])),
+              "T16 新进程能召回新案例")
+        cases16 = [name for name in os.listdir(book16 / "cases")
+                   if name.startswith("C-") and name.endswith(".md")]
+        check(len(cases16) == 1, "T16 无重复案例")
+
+        # T17 session ends / worker killed
+        book17 = new_book("book17")
+        draft17 = root / "draft17.md"
+        write_draft(str(draft17), "会话中断同步形状")
+        env17local = os.environ.copy()
+        env17local["AI_DEV_GATE_SYNC_DISABLE"] = "1"
+        created17 = subprocess.run(
+            [sys.executable, os.path.join(HERE, "manage_casebook.py"), "create",
+             "--casebook", str(book17), "--source", str(draft17),
+             "--origin", "execution_failure", "--scope", "global",
+             "--confidence", "low", "--dedup-checked"],
+            cwd=os.path.dirname(HERE), env=env17local, capture_output=True,
+            text=True, encoding="utf-8", timeout=30)
+        check(created17.returncode == 0, "T17 本地写入成功")
+        before17 = sync_digest(book17)[0]
+        slow17 = root / "remote17.git"
+        cloud.init_bare(str(slow17))
+        cfg17 = make_config("cfg17", "--upload-pack=sleep 5; " + slow17.as_posix(),
+                            timeout_seconds=10, max_attempts=1)
+        env17 = os.environ.copy()
+        env17[LOG_ENV] = str(root / "sync.log")
+        env17[CONFLICT_ENV] = str(root / "conflicts")
+        worker17 = subprocess.Popen(
+            [sys.executable, os.path.abspath(__file__), "sync",
+             "--casebook", str(book17), "--config", cfg17,
+             "--timeout", "10", "--max-attempts", "1", "--backoff", "0",
+             "--format", "json"],
+            cwd=HERE, env=env17, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        deadline = time.monotonic() + 5
+        state17 = {}
+        while time.monotonic() < deadline:
+            state17 = read_state(cfg17)
+            if state17.get("status") == "syncing":
+                break
+            time.sleep(0.05)
+        check(state17.get("status") == "syncing", "T17 worker 已持锁运行")
+        worker17.kill()
+        try:
+            worker17.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        check(Path(state_path(cfg17)).is_file(), "T17 状态文件存在")
+        killed_state = json.loads(Path(state_path(cfg17)).read_text(encoding="utf-8"))
+        check(killed_state.get("status") in ("syncing", "pending", "failed"),
+              "T17 杀死后状态有效")
+        check(sync_digest(book17)[0] == before17, "T17 本地案例/索引不变")
+        cases17 = [name for name in os.listdir(book17 / "cases")
+                   if name.startswith("C-") and name.endswith(".md")]
+        check(len(cases17) == 1, "T17 无重复案例")
+        good17 = root / "remote17b.git"
+        cloud.init_bare(str(good17))
+        cfg17_data = cloud.load_config(cfg17)
+        cfg17_data["repo"] = str(good17)
+        cloud.save_config(cfg17, cfg17_data)
+        code, result = run_sync(book17, cfg17, timeout=5, max_attempts=1)
+        check(code == 0 and result["status"] == "synced", "T17 下一次同步成功（锁已释放）")
+
         print("RESULT: {} PASS".format(passed))
     return 0
 

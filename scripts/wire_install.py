@@ -9,6 +9,8 @@ skill 安装只注入名称+描述，平台不自动执行；本脚本把触发�
      写入前自动备份 settings.json.bak-<时间戳>，只追加不覆盖既有 hooks。
   3. --with-prompt-hook：向 settings.json 追加 UserPromptSubmit 事件 hook
      （trigger_hint.py 每轮注入触发卡；只注入上下文，不阻断、不代替加载）。
+  4. --with-observe-hook：向 settings.json 追加 Stop 事件非阻断观察 hook
+     （hook_observe.py 只提醒/记录事实，不阻断、不写案例/索引/同步状态/配置）。
 
 用法：
   python scripts/wire_install.py                     # 只接 AGENTS.md（当前目录为项目根）
@@ -35,9 +37,13 @@ if hasattr(sys.stderr, "reconfigure"):
 HERE = os.path.dirname(os.path.abspath(__file__))
 STOP_GATE = os.path.join(HERE, "stop_gate.py")
 TRIGGER_HINT = os.path.join(HERE, "trigger_hint.py")
+OBSERVE_HOOK = os.path.join(HERE, "hook_observe.py")
 HOOK_TARGETS = {
     "Stop": ("stop_gate.py", STOP_GATE),
     "UserPromptSubmit": ("trigger_hint.py", TRIGGER_HINT),
+}
+OBSERVE_TARGETS = {
+    "Stop": ("hook_observe.py", OBSERVE_HOOK),
 }
 
 BEGIN = "<!-- ai-dev-gate:begin（wire_install.py 生成，勿手改块内；重跑脚本更新） -->"
@@ -63,15 +69,16 @@ BLOCK = BEGIN + """
 
 1. 调用 Skill 补真实验证：目标操作真跑、退出码 0、解析出独立期望；关键闸门先种坏值见红；无法验证写「未验证」。
 2. 逐条过触发清单；命中项落到案例或手册。
-3. 同形状 v2 C- 用 `manage_casebook.py update --note` 追加证据；新形状用 `create --casebook <库路径> --source <正文> --origin <source枚举> --dedup-checked` 新建 C- provisional；旧 D-/legacy C- 在 Phase 1 只读。
+3. 同形状 v2 C- 用 `manage_casebook.py update --note` 追加证据；新形状用 `create --casebook <库路径> --source <正文> --origin <source枚举> --dedup-checked` 新建 C- provisional；旧 D-/legacy C- 在 Phase 5 前只读。
 4. 可信度/生命周期用 `status C-xxx --to verified/superseded/archived --reason`；不再使用三次命中。
 5. 产出可复用操作知识时固化到 `playbooks/<项目名>/`，结论标【实测】/【推算】/【未决】。
 6. 运行 `python scripts/check_casebook.py --casebook <库路径> --mode auto`，退出码必须为 0；报告三节改为按用户/项目要求可选，不再强制。
-7. Phase 1 的 v2 写命令不自动云备份；`cloud_casebook.py` 保留为手动工具，云同步改造留到 Phase 3。
+7. Phase 3：配置启用时本地写成功触发分离同步；本地写成功不等于同步成功，状态用 `sync_memory.py status` 查看；同步失败不回滚本地。
+8. Phase 4：真实遵循度记录在 Skill 仓库的 `docs/test/real-adherence-log.md`，每条样本附证据，`query=0`/`B=0` 不设改善目标、不做承诺，记录缺口不惩罚；不作门禁。
 
-## 可选 hook（Phase 1 不接线）
+## 可选 hook（Phase 4 测试路径）
 
-`wire_install.py --with-hooks/--with-prompt-hook` 会修改 `settings.json`，必须使用者明确同意；Phase 1 不安装，hook 也不能代替模型调用 Skill。斜杠命令不是唯一入口。
+`wire_install.py --with-prompt-hook`（触发卡）与 `--with-observe-hook`（非阻断会话结束观察）只触发、不改变语义；`--with-hooks` 是 legacy 阻断闸门，不进入 Phase 4 记忆触发路径。改 `settings.json` 必须使用者明确同意；真实库 hook 启用需产品负责人单独确认；测试只在临时项目/测试配置进行。hook 不能代替模型调用 Skill；没有 hook 时 SKILL-only 仍可工作。
 """ + END
 
 
@@ -113,7 +120,7 @@ def settings_path(scope, project_root):
     return os.path.join(os.path.expanduser("~"), ".qoder", "settings.json")
 
 
-def wire_hooks(scope, project_root, dry_run, events):
+def wire_hooks(scope, project_root, dry_run, events, targets=HOOK_TARGETS):
     path = settings_path(scope, project_root)
     data = {}
     if os.path.isfile(path):
@@ -121,7 +128,7 @@ def wire_hooks(scope, project_root, dry_run, events):
     hooks = data.setdefault("hooks", {})
     changed = False
     for event in events:
-        marker, script = HOOK_TARGETS[event]
+        marker, script = targets[event]
         groups = hooks.setdefault(event, [])
         exists = any(marker in h.get("command", "")
                      for group in groups for h in group.get("hooks", []))
@@ -158,7 +165,9 @@ def main():
     ap.add_argument("--with-hooks", action="store_true",
                     help="装 Stop hook（改 settings.json，须使用者明确同意）")
     ap.add_argument("--with-prompt-hook", action="store_true",
-                    help="装 UserPromptSubmit hook（改 settings.json，须使用者明确同意）")
+                    help="装 UserPromptSubmit 触发 hook（改 settings.json，须使用者明确同意）")
+    ap.add_argument("--with-observe-hook", action="store_true",
+                    help="装 Stop 非阻断观察 hook（改 settings.json，须使用者明确同意）")
     ap.add_argument("--scope", choices=("user", "project"), default="user")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -169,21 +178,28 @@ def main():
     if not os.path.isfile(STOP_GATE):
         print(f"缺少 stop_gate.py：{STOP_GATE}")
         return 1
+    if args.with_hooks and args.with_observe_hook:
+        print("Stop 事件只能选一种：--with-hooks（legacy 阻断）或 --with-observe-hook（只触发）")
+        return 1
     wire_agents(root, args.dry_run)
     events = []
+    targets = HOOK_TARGETS
     if args.with_hooks:
         events.append("Stop")
     if args.with_prompt_hook:
         events.append("UserPromptSubmit")
+    if args.with_observe_hook:
+        events.append("Stop")
+        targets = OBSERVE_TARGETS
     if events:
-        missing = [name for name in events if not os.path.isfile(HOOK_TARGETS[name][1])]
+        missing = [name for name in events if not os.path.isfile(targets[name][1])]
         if missing:
             print(f"缺少 hook 脚本：{missing}")
             return 1
-        wire_hooks(args.scope, root, args.dry_run, events)
+        wire_hooks(args.scope, root, args.dry_run, events, targets)
     else:
         print("[hooks] 未装（默认不碰 settings.json）。"
-              "使用者明确同意后加 --with-hooks 或 --with-prompt-hook。")
+              "使用者明确同意后加 --with-hooks / --with-prompt-hook / --with-observe-hook。")
     return 0
 
 

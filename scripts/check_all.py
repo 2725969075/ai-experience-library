@@ -35,6 +35,7 @@ CORE_CHECKS = [
     ("manage v2", [sys.executable, "scripts/manage_casebook.py", "--selftest"]),
     ("privacy filter", [sys.executable, "scripts/privacy_filter.py", "--selftest"]),
     ("sync memory", [sys.executable, "scripts/sync_memory.py", "--selftest"]),
+    ("platform hooks", [sys.executable, "scripts/check_platform.py", "--selftest"]),
     ("search v2", [sys.executable, "scripts/search_memory.py", "--selftest"]),
     ("ascii migration", [sys.executable, "scripts/migrate_casebook_ascii.py", "--selftest"]),
     ("cloud casebook", [sys.executable, "scripts/cloud_casebook.py", "--selftest"]),
