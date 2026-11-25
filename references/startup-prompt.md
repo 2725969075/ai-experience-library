@@ -1,7 +1,7 @@
 # 质量闸门启动词
 
 > 把下面整段粘贴到新会话开头，或并入项目 `AGENTS.md`。
-> 完整规则见 `references/protocol-v3.4.md` 与 `docs/design/phase2-reflection-contract.md`；案例入口见 `~/.ai-casebook/00_index.md`。
+> 完整规则见 `references/protocol-v3.4.md`、`docs/design/phase2-reflection-contract.md` 与 `docs/design/phase3-sync-contract.md`；案例入口见 `~/.ai-casebook/00_index.md`。
 
 ```text
 本项目启用 ai-dev-gate。遵守以下验证与记忆约定。
@@ -43,6 +43,12 @@
 19. 不记录：普通常识、一次性命令、一次性任务细节、已有案例完全重复、仅复述文档、未验证猜测、临时状态、用户要求不存、敏感信息、纯过程叙述、填不出根因/红线。
 20. 无值得记：回复写一句“本次无需沉淀”，不建空记录、不更新无关文件。同根因有新证据：update；新根因：create；Playbook 只在回复提示，不自动写。
 21. 汇报不强制三节或固定格式；写清真实验证证据、退出码/解析结果、无法验证的缺口，以及“已写入/无需沉淀/未沉淀”。
+
+【云同步】
+- 本地写成功 ≠ 同步成功。配置启用时 manage 会触发分离同步；状态看 `python scripts/sync_memory.py status --casebook <库路径> --format json`；不是 synced 时不得说“已同步/已备份”。
+- 单向推送：不 pull、不 merge、不 force；远端未知变更 → conflict；保留本地副本，不自动合并。conflict/blocked/failed 一行告知用户并停止，不手改远端或状态文件。
+- 远端是镜像不是备份：本地删除会反映到远端，不承诺保留已删除文件。
+- 同步内容含索引等非案例文件，全部过 privacy_filter；BLOCK 时本次同步整体中止、远端不变；凭据不入库、日志或状态。
 
 【敏感信息】
 22. 永不写入密码/密钥/令牌/私钥、带凭据 URL、个人手机号/身份证/邮箱、含账户名的家目录路径、内部主机或客户数据。脚本 BLOCK 命中就删改草稿再重试；不得把原文贴进回复或报告；密钥类无豁免。

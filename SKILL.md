@@ -127,7 +127,7 @@ when_to_use: 命中任一加载条件（开工、调试第三轮、结论被推�
 4. 写入必经脚本；失败按兜底规则一行披露，不把口头记录当沉淀。
 5. 产出可复用操作知识时，可按现有手工流程更新 `playbooks/<项目名>/manual.md` 并登记索引；Phase 2 不自动写 Playbook。
 6. 收尾可运行 `python scripts/check_casebook.py --casebook <库路径> --mode auto` 做聚合校验；脚本写入失败时不要手工改索引补救。
-7. Phase 2 的 v2 写命令不自动云备份；`cloud_casebook.py` 保留为手动工具，云同步改造留到 Phase 3。
+7. Phase 3：配置启用时，本地写成功会触发分离同步；本地成功不等于同步成功，状态用 `sync_memory.py status` 查看；同步失败不回滚本地。
 
 没有真实验证证据，不许说“验证通过”。
 
@@ -252,6 +252,10 @@ python scripts/cloud_casebook.py status
 python scripts/cloud_casebook.py backup
 python scripts/cloud_casebook.py restore --dry-run
 python scripts/cloud_casebook.py restore --yes
+python scripts/sync_memory.py status --casebook <库路径> --format json
+python scripts/sync_memory.py sync --casebook <库路径>
+python scripts/sync_memory.py retry --casebook <库路径>
+python scripts/sync_memory.py --selftest
 python scripts/check_all.py
 python scripts/check_all.py --integration --casebook <库路径>
 python scripts/check_casebook.py --casebook <库路径> --mode auto
@@ -286,15 +290,16 @@ python scripts/trigger_hint.py --selftest
 本轮产出的可复用脚本、断言或操作手册；附持久路径。
 ```
 
-## 云端备份（可选）
+## 云同步与备份（可选）
 
-- 安装方必须向使用者提供选项（不启用/GitHub/Gitee）并记录选择：不启用运行 `cloud_casebook.py choose local`，启用走 `setup`。未记录选择时 Stop hook 会拦截完成宣称；不得代替使用者选择，未明确选择不得上传。
-- `status` 三态：无选择记录退出 3；已选纯本地退出 0；已配置按同步状态输出。
-- Phase 1 的 v2 写命令不会自动云备份；`cloud_casebook.py` 保留为手动工具，云同步改造留到 Phase 3。
-- 启用时只接受用户提供的 GitHub/Gitee 专用仓库，默认私有分支 `ai-dev-gate-casebook`；复用已有仓库时用独立子目录。
-- 使用系统 Git 凭据管理器或 SSH Agent，不索取、不保存、不把令牌写进仓库链接、配置或日志。
-- 上传前检查整个案例库（含手册、资产与 `.js` 等代码文件）的密钥、个人信息和机器绝对路径（反斜杠与正斜杠盘符路径都匹配，URL 不误报）；明文与 Base64、UTF-16 编码形态都会解码复扫（加密、压缩等其他编码不保证识别）；解码按候选数与总字节设预算上限，超出预算的超大文件不保证识别；发现问题即阻止上传，不自动改写内容。
-- 备份采用快照提交并核对远端，禁止强推；远端与本地同时变化时停止并报告冲突。
+- Phase 3：配置启用且 `auto_sync=true` 时，`create/update/status` 本地成功后触发分离同步 worker；主命令不等待，退出码只由本地事务决定。
+- 本地写成功 ≠ 同步成功。状态以 `python scripts/sync_memory.py status --casebook <库路径> --format json` 为准；不是 `synced` 时不得说“已同步/已备份”，同步失败也不回滚本地。
+- 只做单向推送：不 pull、不 merge、不 rebase、不 force。远端未知变更 → `conflict`，远端不变，本地副本存到案例库外；不自动合并，不自动拉取。
+- 远端是镜像不是备份：本地删除会反映到远端；不承诺保留本地已删除文件（Git 历史可能保留，但不作承诺）。
+- 同步内容含索引、规则、手册、草稿与历史等全部快照文件，推送前逐文件过 `privacy_filter`；BLOCK 命中时本次同步整体中止、远端不变，删除/抽象后重试，不自动改写。
+- 凭据只来自系统 Git 凭据管理器或 SSH Agent；不把令牌写入案例库、日志、状态、remote URL 或 `.git/config`；凭据缺失时快速失败，不交互等待。
+- `sync_memory.py sync/retry/status/trigger` 是同步入口；`cloud_casebook.py setup/choose/disable/status/restore` 仍是手动配置/恢复工具，`restore` 不属于同步。
+- 安装方仍需询问并记录云端选择：不启用运行 `cloud_casebook.py choose local`，启用走 `setup`；不得代替使用者选择。安装副本同步留到 Phase 4 前授权。
 - 恢复必须先验证远端快照；目标已有案例库时先整体移走备份，用户明确加 `--yes` 后才替换。
 
 ## 强制触发通道
@@ -318,6 +323,7 @@ Stop hook 只检查三节关键词和云端选择记录是否存在，不证明�
 
 - `docs/design/phase1-data-contract.md`：Phase 1 v2 数据契约（案例格式/索引/检索/命令/校验）。
 - `docs/design/phase2-reflection-contract.md`：Phase 2 A/B 反思与事件捕获契约（v1.0 基线）。
+- `docs/design/phase3-sync-contract.md`：Phase 3 单向云同步契约（v1.0 基线）。
 - `references/protocol-v3.4.md`：机器红线、事故触发、沉淀结构与验收细则。
 - `references/startup-prompt.md`：可直接粘贴的短版启动词。
 - `references/examples.md`：假绿、白屏和空库创建案例示例。
@@ -333,3 +339,4 @@ Stop hook 只检查三节关键词和云端选择记录是否存在，不证明�
 - 「使用了 Word/文档」不是触发理由；出现故障、损坏、反复失败或修复宣称才是。
 - 不承诺平台级确定性自动加载；自动入口是模型识别加接线提示，回归以实际会话为准。
 - Phase 2 不接 hook；A/B 记忆行为是否实际执行属于会话观察项，不以静态规则宣称已自动触发。
+- Phase 3 云同步只承诺脚本退出码/状态标记/重试上限，不承诺远端实时一致；远端是镜像不是备份。
