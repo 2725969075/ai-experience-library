@@ -20,6 +20,7 @@ import argparse
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -76,18 +77,19 @@ def main():
     if os.path.exists(target):
         if not args.force:
             print(f"CASEBOOK 已存在: {target}")
-            print("未覆盖。确认丢弃现有案例并重建，请加 --force（重建会删除现有账目）。")
+            print("未覆盖。确认重建，请加 --force；现有目录会先整体移走备份。")
             return 1
-        print(f"WARNING: --force 将删除并重建 {target}；现有案例账目会丢失。")
-        if os.path.isdir(target):
-            shutil.rmtree(target)
-        else:
-            os.remove(target)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        backup = "{}.backup-{}".format(target, stamp)
+        print(f"WARNING: --force 将重建 {target}；原目录先整体移走：{backup}")
+        shutil.move(target, backup)
 
     os.makedirs(target, exist_ok=True)
     shutil.copytree(SEED_DIR, target, dirs_exist_ok=True)
     os.makedirs(os.path.join(target, "cases"), exist_ok=True)
     os.makedirs(os.path.join(target, "cases", "_drafts"), exist_ok=True)
+    os.makedirs(os.path.join(target, "archive"), exist_ok=True)
+    os.makedirs(os.path.join(target, "config"), exist_ok=True)
 
     missing = [rel for rel in REQUIRED_SEED
                if not os.path.isfile(os.path.join(target, rel))]
@@ -99,8 +101,9 @@ def main():
                       if n.startswith("C-") and n.endswith(".md")])
     print(f"已初始化 CASEBOOK: {target}")
     print(f"案例数 {case_count}；空库账目 0 = 0，X=0 / Y=0 / Z=0（新增案例后同步账目）")
-    print("新建草稿: python scripts/manage_casebook.py create --source <草稿正文> --family <族名> --dedup-checked")
-    print(f"校验: python {os.path.join('scripts', 'check_casebook.py')}")
+    print("新建案例: python scripts/manage_casebook.py create --casebook <库路径> "
+          "--source <正文.md> --origin execution_failure --dedup-checked")
+    print("校验: python scripts/check_casebook.py --casebook <库路径> --mode auto")
     return 0
 
 

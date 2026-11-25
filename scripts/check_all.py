@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""check_all.py — run every machine check in one command.
+"""check_all.py — two-layer checker.
 
-Usage: python scripts/check_all.py
-Exit: 0 = all green; 1 = at least one check failed.
+  core         offline selftests + empty v2 seed; never touches a real casebook
+  integration  a specified casebook (default ~/.ai-casebook-test), trigger_hint,
+               and an optional read-only installed-copy drift report
+
+Usage:
+  python scripts/check_all.py
+  python scripts/check_all.py --integration --casebook ~/.ai-casebook-test
 """
+import argparse
 import os
 import subprocess
 import sys
@@ -14,44 +20,99 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-# 闸门跑自测会导入本地模块并启动子进程；禁止字节码落盘，避免源包被 __pycache__ 污染。
 sys.dont_write_bytecode = True
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+DEFAULT_TEST_CASEBOOK = os.path.join(os.path.expanduser("~"), ".ai-casebook-test")
+DEFAULT_INSTALLED = os.path.join(os.path.expanduser("~"), ".qoder", "skills", "ai-dev-gate")
 
-CHECKS = [
+CORE_CHECKS = [
     ("skill structure", [sys.executable, "scripts/check_skill.py"]),
     ("skill scanner", [sys.executable, "scripts/check_skill.py", "--selftest"]),
-    ("casebook ledger", [sys.executable, "scripts/check_casebook.py", "--selftest"]),
+    ("casebook checker", [sys.executable, "scripts/check_casebook.py", "--selftest"]),
+    ("manage v2", [sys.executable, "scripts/manage_casebook.py", "--selftest"]),
+    ("privacy filter", [sys.executable, "scripts/privacy_filter.py", "--selftest"]),
+    ("search v2", [sys.executable, "scripts/search_memory.py", "--selftest"]),
     ("ascii migration", [sys.executable, "scripts/migrate_casebook_ascii.py", "--selftest"]),
-    ("draft auto-promotion", [sys.executable, "scripts/manage_casebook.py", "--selftest"]),
     ("cloud casebook", [sys.executable, "scripts/cloud_casebook.py", "--selftest"]),
-    ("empty casebook seed", [sys.executable, "scripts/check_casebook.py", "--casebook", "assets/casebook_seed"]),
-    ("report sediment", [sys.executable, "scripts/check_report_sediment.py", "--selftest"]),
+    ("empty v2 seed", [sys.executable, "scripts/check_casebook.py",
+                       "--casebook", "assets/casebook_seed", "--mode", "strict"]),
     ("forbidden patterns", [sys.executable, "scripts/check_forbidden_patterns.py", "--selftest"]),
-    ("stop hook pipe", [sys.executable, "scripts/stop_gate.py", "--selftest-pipe"]),
-    ("install wiring dry-run", [sys.executable, "scripts/wire_install.py", "--project-root", ROOT, "--dry-run"]),
+    ("install wiring dry-run", [sys.executable, "scripts/wire_install.py",
+                                "--project-root", ROOT, "--dry-run"]),
 ]
 
 
-def main():
+def run_check(name, cmd, cwd=ROOT):
+    print("\n" + "=" * 64)
+    print("RUN {}: {}".format(name, " ".join(cmd[1:])))
+    print("=" * 64, flush=True)
+    result = subprocess.run(cmd, cwd=cwd)
+    return result.returncode
+
+
+def core_layer():
     failed = []
-    for name, cmd in CHECKS:
-        print("\n" + "=" * 64)
-        print(f"RUN {name}: {' '.join(cmd[1:])}")
-        print("=" * 64, flush=True)
-        result = subprocess.run(cmd, cwd=ROOT)
-        if result.returncode != 0:
-            failed.append((name, result.returncode))
+    for name, cmd in CORE_CHECKS:
+        code = run_check(name, cmd)
+        if code != 0:
+            failed.append((name, code))
+    return failed
+
+
+def integration_layer(casebook, installed, strict_installed, skip_installed):
+    failed = []
+    if not os.path.isdir(casebook):
+        print("FAIL 测试案例库不存在: {}".format(casebook))
+        return [("casebook missing", 1)]
+    checks = [
+        ("casebook v2 auto", [sys.executable, "scripts/check_casebook.py",
+                              "--casebook", casebook, "--mode", "auto",
+                              "--index-rebuild-check"]),
+        ("trigger hint", [sys.executable, "scripts/trigger_hint.py", "--selftest"]),
+    ]
+    for name, cmd in checks:
+        code = run_check(name, cmd)
+        if code != 0:
+            failed.append((name, code))
+    if not skip_installed:
+        if os.path.isdir(installed):
+            code = run_check("installed drift (read-only)",
+                             [sys.executable, "scripts/check_skill.py",
+                              "--installed", installed])
+            if code != 0:
+                print("WARN: 安装副本与源包不一致；同步需要使用者明确授权。")
+                if strict_installed:
+                    failed.append(("installed drift", code))
+        else:
+            print("WARN: 安装副本不存在: {}".format(installed))
+            if strict_installed:
+                failed.append(("installed missing", 1))
+    return failed
+
+
+def main():
+    parser = argparse.ArgumentParser(description="ai-dev-gate Phase 1 checker")
+    parser.add_argument("--integration", action="store_true",
+                        help="also check a test casebook, trigger_hint and installed copy")
+    parser.add_argument("--casebook", default=DEFAULT_TEST_CASEBOOK)
+    parser.add_argument("--installed", default=DEFAULT_INSTALLED)
+    parser.add_argument("--strict-installed", action="store_true")
+    parser.add_argument("--skip-installed", action="store_true")
+    args = parser.parse_args()
+    failed = core_layer()
+    if args.integration:
+        failed.extend(integration_layer(args.casebook, args.installed,
+                                        args.strict_installed, args.skip_installed))
     print("\n" + "=" * 64)
     if failed:
         print("FAILED:")
         for name, code in failed:
-            print(f"  - {name} (exit {code})")
+            print("  - {} (exit {})".format(name, code))
         return 1
-    print("✓ ALL CHECKS GREEN")
+    print("✓ CHECKS GREEN (core{})".format(" + integration" if args.integration else ""))
     return 0
 
 

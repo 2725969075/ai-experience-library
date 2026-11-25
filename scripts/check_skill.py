@@ -55,6 +55,8 @@ REQUIRED = [
     "scripts/manage_casebook.py",
     "scripts/cloud_casebook.py",
     "scripts/check_casebook.py",
+    "scripts/casebook_model.py",
+    "scripts/search_memory.py",
     "scripts/migrate_casebook_ascii.py",
     "scripts/check_report_sediment.py",
     "scripts/check_forbidden_patterns.py",

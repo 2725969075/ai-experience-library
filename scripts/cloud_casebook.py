@@ -994,7 +994,7 @@ def seed_remote(remote, branch, files):
 
 def selftest():
     passed = 0
-    total = 52
+    total = 50
 
     def check(condition, label):
         nonlocal passed
@@ -1295,37 +1295,6 @@ def selftest():
         check((root / "subdir-verify" / "README.md").read_text(encoding="utf-8") == "unrelated"
               and (root / "subdir-verify" / "casebook" / "00_index.md").is_file(),
               "指定子目录备份不覆盖仓库其他文件")
-
-        manage_book = root / "manage-book"
-        manage_remote = root / "manage.git"
-        init_temp_casebook(manage_book)
-        init_bare(manage_remote)
-        manage_config = root / "manage-state" / "cloud.json"
-        save_config(manage_config, make_test_config(manage_remote, branch))
-        source = root / "incident.md"
-        source.write_text(
-            "# 云端接入自测\n\n**信号**：可复现。\n\n**事故**：临时用例。\n\n"
-            "**根因**：未验证。\n\n**红线**：先验证再宣称。\n\n"
-            "**检查**：核对退出码和输出。\n\n*变体*：无\n", encoding="utf-8")
-        common = ["--casebook", str(manage_book), "--cloud-config", str(manage_config)]
-        created = subprocess.run(
-            [sys.executable, MANAGE_SCRIPT, "create", "--source", str(source),
-             "--family", "§T 自测", "--dedup-checked", "--quiet"] + common,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace")
-        check(created.returncode == 0 and remote_head(str(manage_remote), branch) is not None,
-              "受管写入成功后自动备份")
-        broken = load_config(manage_config)
-        broken["repo"] = str(root / "manage-missing.git")
-        save_config(manage_config, broken)
-        hit = subprocess.run(
-            [sys.executable, MANAGE_SCRIPT, "hit", "D-001", "--note", "离线复发", "--quiet"] + common,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace")
-        draft = next((manage_book / "cases" / "_drafts").glob("D-001_*.md"))
-        check(hit.returncode == 2 and "命中次数：2" in draft.read_text(encoding="utf-8")
-              and "LOCAL" in hit.stdout and "CLOUD" in hit.stdout,
-              "云端失败返回 2 且本地命中已保留")
 
         absent_config = root / "absent" / "cloud.json"
         check(show_status(build_parser().parse_args(

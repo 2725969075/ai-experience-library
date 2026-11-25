@@ -46,49 +46,32 @@ END = "<!-- ai-dev-gate:end -->"
 BLOCK = BEGIN + """
 ## 触发判定（双入口，ai-dev-gate）
 
-斜杠命令不是唯一入口。以下两条等价，命中任一条件必须主动调用 Skill `ai-dev-gate`，不得等待用户提醒：
+斜杠命令不是唯一入口。命中条件时必须主动调用 Skill `ai-dev-gate`，不得等待用户提醒。只写「应该使用 Skill」不算加载。
 
-- 显式入口：用户输入 `/ai-dev-gate`。
-- 自动入口：任务命中本项目开工查库、调试强制加载或收尾强制闸门中的任一条件。
+## 开工查库（ai-dev-gate）
 
-命中后先加载 Skill，再查案例库、总结已尝试方法、明确风险、制定可验证的完成标准，然后继续操作。只写「应该使用 Skill」或只提醒用户输入斜杠命令，都不算加载。
-
-## 开工强制查库（ai-dev-gate）
-
-任何任务动手前（对齐阶段、写码前）：
-
-1. 读 `~/.ai-casebook/00_index.md` 全文一次，按项目名/关键词检索 `cases/` 与 `_drafts/`，命中的详情文件读完再定方案。
-2. 查 `~/.ai-casebook/playbooks/00_playbooks_index.md`（若存在）有无本项目操作手册，命中先读手册再定方案——形状层管「认出坑」，手册层管「怎么做」。
-3. 方案里写明「查库命中哪些编号/哪本手册、据此跳过/修正哪些步骤」；一个都没命中也要写「已查，无匹配」。
-4. 调试中每踩一个环境/工具坑，先回索引对形状再继续试错——已录的坑不许试错第二轮。
+1. 有 v2 索引时运行 `python scripts/search_memory.py --casebook <库路径> --query "<任务关键词>" --limit 5`：小索引返回精简 entries，大索引返回候选 ≤5；默认排除 superseded/archived。
+2. 真实 legacy 库在 Phase 5 迁移前按旧索引只读，不强行 rebuild；再查 `playbooks/00_playbooks_index.md`（若存在）。
+3. 命中后只打开候选详情（默认 ≤5 条）或手册，再定方案；方案写明命中编号/手册名，没命中写「已查，无匹配」。
+4. 调试中踩环境/工具坑，先回索引对形状再继续。
 
 ## 调试强制加载（ai-dev-gate）
 
-非编码故障排查同样适用（Word/DOCX 打不开、文件损坏、产物不可用、脚本或流程反复失败）。出现以下任一情况，在下一次修复尝试前必须调用 Skill `ai-dev-gate`，不得等到收尾：
+同一问题累计调试超过两轮、修复结论被推翻、用户报障且首判不成立、或已给出诊断式结论但未验证时，在下一次修复前必须调用 Skill 并写触发回执；不得无记录重复试错。
 
-1. 同一问题累计调试超过两轮（含换方案、改文件、反复失败；跨对话轮次、跨方法累计；换方法不重置计数）。
-2. 先前的修复结论被测试推翻，或用户报障且首判不成立。
-3. 已给出诊断式结论（根因/原因找到/问题解决）但尚未验证。
+## 收尾（ai-dev-gate）
 
-只读索引不算加载；必须调用 Skill，并在回复中写一行触发回执。
+1. 调用 Skill 补真实验证：目标操作真跑、退出码 0、解析出独立期望；关键闸门先种坏值见红；无法验证写「未验证」。
+2. 逐条过触发清单；命中项落到案例或手册。
+3. 同形状 v2 C- 用 `manage_casebook.py update --note` 追加证据；新形状用 `create --casebook <库路径> --source <正文> --origin <source枚举> --dedup-checked` 新建 C- provisional；旧 D-/legacy C- 在 Phase 1 只读。
+4. 可信度/生命周期用 `status C-xxx --to verified/superseded/archived --reason`；不再使用三次命中。
+5. 产出可复用操作知识时固化到 `playbooks/<项目名>/`，结论标【实测】/【推算】/【未决】。
+6. 运行 `python scripts/check_casebook.py --casebook <库路径> --mode auto`，退出码必须为 0；报告三节改为按用户/项目要求可选，不再强制。
+7. Phase 1 的 v2 写命令不自动云备份；`cloud_casebook.py` 保留为手动工具，云同步改造留到 Phase 3。
 
-## 收尾强制闸门（ai-dev-gate）
+## 可选 hook（Phase 1 不接线）
 
-任何任务在准备说「已修复 / 验证通过 / 全绿 / 完成 / 找到根因 / 问题解决」之前，必须先执行 ai-dev-gate 收尾流程，缺一即视为未收尾：
-
-1. 调用 Skill `ai-dev-gate`，先补真实验证证据：目标操作真跑、退出码 0、解析出独立期望；关键闸门先种坏值见红。操作成功不等于问题解决：命令退出 0、文件写入成功、文件存在、修改无报错都不是验收标准；复杂故障必须验证最终交付物本身（Word 故障至少验证最终文件能正常打开、核心内容完整、无意外损坏，且验证对象就是最终交付文件）。无法验证就写“未验证”，不许宣称通过。
-2. 逐条过触发清单：同一问题调试超两轮 / 推翻自己结论 / 用户报障首判不成立 / 验证通过后被推翻 / 修复耗时超预估两倍 / 产物或最终交付物可疑 / 已给出诊断式结论 / 上下文压缩导致计数无法核对（按命中处理）。
-3. 命中项落到 `~/.ai-casebook/` 的 D- 草稿或既有 C- 案例变体；新草稿用 `manage_casebook.py create --source <正文> --family <族名> --dedup-checked`，次数从 1 开始。后续同形状命中用 `hit D-xxx --note <日期+一句话>`；第 2 次仍为草稿，第 3 次自动转正。不足 3 次由人工 `promote --reason --dedup-checked` 或 `discard --reason`。未命中写“无新坑、不建草稿”。
-4. 产出可复用操作知识（格式规格/密钥链/工具路线/脚本）的，固化到 `~/.ai-casebook/playbooks/<项目名>/`（手册+assets 拷贝）并登记手册索引，结论逐条标【实测】/【推算】/【未决】（S10；协议 3.7）。只留工作目录不算。
-5. 汇报带三节：新坑（D- 编号或“无”）/ 旧线（红线或 C- 编号，差点违反还是被挡住）/ 资产（脚本、断言或手册路径），并回答三问。
-6. 跑 `python ~/.qoder/skills/ai-dev-gate/scripts/check_casebook.py`（项目级安装则用项目内路径），核对索引对账行、健康行、转正链和草稿数；退出码必须为 0。
-7. 交付报告落盘后跑 `python ~/.qoder/skills/ai-dev-gate/scripts/check_report_sediment.py <报告.md>`，本轮改动的代码跑 `python ~/.qoder/skills/ai-dev-gate/scripts/check_forbidden_patterns.py <改动路径>`；两者退出码必须为 0（项目级安装则用项目内路径）。
-8. 若已启用云端备份，直接修改 `playbooks/` 或 `assets/` 后运行 `python ~/.qoder/skills/ai-dev-gate/scripts/cloud_casebook.py backup`（项目级安装则用项目内路径）；受管写命令会自动触发。出现 `CLOUD BACKUP PENDING` 或退出码 2 时，只报告“本地已写入、云端待备份”。
-9. 安装/更新 ai-dev-gate 后必须向使用者提供云端备份选项（不启用/GitHub/Gitee）并记录选择：不启用运行 `python ~/.qoder/skills/ai-dev-gate/scripts/cloud_casebook.py choose local`，启用由使用者提供专用私有仓库链接后运行 setup；不得代替使用者选择。未记录选择时 Stop hook 会拦截完成宣称。
-10. 用户要求跳过时，流程可豁免、事实不可豁免：可跳过查库/三节/起草/手册，但未验证必须写“未验证”，不得把没跑过的检查说成通过；回复写明 `用户要求跳过：<项>；验证状态=<已验证/未验证>`。
-11. 会话经历过上下文压缩时：先重读 skill 启动词与 `~/.ai-casebook/00_index.md`，判据计数无法核对按命中处理。
-
-依据：skill 安装不等于自动执行（平台只注入名称+描述）；本块是项目内保证注入的触发通道，读侧（开工查库+查手册）、调试侧（第 3 轮强制加载）与写侧（收尾沉淀+操作知识固化）都接。斜杠命令不是唯一入口。
+`wire_install.py --with-hooks/--with-prompt-hook` 会修改 `settings.json`，必须使用者明确同意；Phase 1 不安装，hook 也不能代替模型调用 Skill。斜杠命令不是唯一入口。
 """ + END
 
 
