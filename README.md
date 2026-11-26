@@ -2,7 +2,7 @@
 
 AI 协作任务的防假修复、真实验证与事故记忆闸门，覆盖编码与非编码故障排查，例如 Word/DOCX 打不开、文件损坏、脚本或流程反复失败。
 
-**当前版本：v2.0.0（2026-11-26）**。版本记录见 [CHANGELOG.md](CHANGELOG.md)；完整安装步骤见 [AI_INSTALL_GUIDE.md](AI_INSTALL_GUIDE.md)。
+**当前版本：v2.0.1（2026-11-26）**。版本记录见 [CHANGELOG.md](CHANGELOG.md)；完整安装步骤见 [AI_INSTALL_GUIDE.md](AI_INSTALL_GUIDE.md)。
 
 ## 它做什么
 
@@ -14,7 +14,7 @@ AI 协作任务的防假修复、真实验证与事故记忆闸门，覆盖编�
 
 不覆盖架构设计、性能优化、成本控制、安全分发、批量内容生成或通用开发方法论。
 
-## v2.0.0 已交付能力
+## 已交付能力
 
 | 阶段 | 当前能力 | 主要组件 |
 |---|---|---|
@@ -34,20 +34,20 @@ P1/P2 已具备完整记忆闭环，但边界必须保留：
 
 ## 安装：固定发布 Tag
 
-默认从 Gitee 的 **`v2.0.0` Tag** 获取完整仓库，不从 `master`/`main` 安装，也不只复制 `SKILL.md`。
+默认从 Gitee 的 **`v2.0.1` Tag** 获取完整仓库，不从 `master`/`main` 安装，也不只复制 `SKILL.md`。
 
 仓库地址：<https://gitee.com/lucze/ai-dev-gate.git>
 
 可以把下面这段发给 AI 编程助手：
 
 ```text
-请安装 ai-dev-gate v2.0.0：只从 https://gitee.com/lucze/ai-dev-gate.git 的 v2.0.0 Tag 获取完整仓库，安装到 ~/.qoder/skills/ai-dev-gate。先读 AI_INSTALL_GUIDE.md；已有 Skill、settings.json 或配置不得覆盖，变更前先备份并征求我确认。完整接线 P1 recall_hook.py 和 P2 sediment_hook.py；案例写入只使用 ~/.ai-casebook-test/default，真实 ~/.ai-casebook 保持只读。完成后报告实际路径、Tag、Hook 注册和验证结果。
+请安装 ai-dev-gate v2.0.1：只从 https://gitee.com/lucze/ai-dev-gate.git 的 v2.0.1 Tag 获取完整仓库，安装到 ~/.qoder/skills/ai-dev-gate。先读 AI_INSTALL_GUIDE.md；已有 Skill、settings.json 或配置不得覆盖，变更前先备份并征求我确认。完整接线 P1 recall_hook.py 和 P2 sediment_hook.py；案例写入只使用 ~/.ai-casebook-test/default，真实 ~/.ai-casebook 保持只读。完成后报告实际路径、Tag、Hook 注册和验证结果。
 ```
 
 手动安装（Git Bash）：
 
 ```bash
-RELEASE_TAG=v2.0.0
+RELEASE_TAG=v2.0.1
 SKILL_ROOT="$HOME/.qoder/skills/ai-dev-gate"
 
 if [ -e "$SKILL_ROOT" ]; then
@@ -61,7 +61,7 @@ git clone --branch "$RELEASE_TAG" --depth 1 \
 git -C "$SKILL_ROOT" describe --tags --exact-match
 ```
 
-最后一条命令必须输出 `v2.0.0`。Windows 用户级目录也可写作 `%USERPROFILE%\.qoder\skills\ai-dev-gate`。
+最后一条命令必须输出 `v2.0.1`。Windows 用户级目录也可写作 `%USERPROFILE%\.qoder\skills\ai-dev-gate`。
 
 已有旧版时，不要在加载目录里留下同名副本，也不要直接覆盖。先移出加载目录备份，再按固定 Tag 全新安装；删除或替换旧版前必须得到使用者明确确认。
 
@@ -69,7 +69,7 @@ git -C "$SKILL_ROOT" describe --tags --exact-match
 
 只复制文件不算完成安装。AI 安装方必须按 [AI_INSTALL_GUIDE.md](AI_INSTALL_GUIDE.md) 完成以下项目：
 
-1. 从 `v2.0.0` 获取完整仓库并确认 Tag。
+1. 从 `v2.0.1` 获取完整仓库并确认 Tag。
 2. 保留 `SKILL.md`、`references/`、`assets/`、`scripts/` 和根文档。
 3. 初始化独立测试库 `~/.ai-casebook-test/default`，不初始化或改写真实 `~/.ai-casebook`。
 4. 在备份并合并后，向用户级 `~/.qoder/settings.json` 注册：
@@ -106,7 +106,7 @@ AI 安装或使用本 Skill 时，不得擅自：
 python scripts/search_memory.py --casebook <库路径> --query "<任务关键词>" --limit 5
 ```
 
-同时读操作手册索引。命中候选后先读详情，再判断是否适用；方案写明案例编号或“已查，无匹配”。P1 Hook 只提供候选，不替模型判断适用性。
+同时读操作手册索引。陌生机器或环境可疑时，先查本机环境文档 `~/.ai-casebook/env.md`（模板见 `assets/env_doc_template.md`），核对编译器位置、版本与已装 Skill 是否漂移；文档缺失就先写一份最小版再干活。命中候选后先读详情，再判断是否适用；方案写明案例编号或“已查，无匹配”。P1 Hook 只提供候选，不替模型判断适用性。
 
 ### 3. 定义并执行验证
 
@@ -186,6 +186,7 @@ ai-dev-gate/
 │   ├── casebook_seed/
 │   ├── reflection_draft_template.md
 │   ├── incident_ledger_template.md
+│   ├── env_doc_template.md
 │   └── external_case_ids.txt
 └── .gitignore
 ```

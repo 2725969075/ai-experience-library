@@ -248,31 +248,37 @@ def selftest():
         check(sha(REAL_AGENTS) == real_agents_before,
               "H5 真实 AGENTS.md 哈希不变")
 
-        # H6 real settings has no ai-dev-gate hook
+        # H6 real settings has no legacy ai-dev-gate hook
+        # v2.0 起用户级可按安装指南合法接线 P1/P2（recall_hook/sediment_hook），不在此列；
+        # 本项只拦未经授权写入的旧 legacy hook（trigger_hint/hook_observe/stop_gate）。
         real_commands = hook_commands(REAL_SETTINGS) if os.path.isfile(REAL_SETTINGS) else []
-        markers = ("ai-dev-gate", "trigger_hint", "hook_observe", "stop_gate")
+        markers = ("trigger_hint", "hook_observe", "stop_gate")
         check(not any(marker in cmd for cmd in real_commands for marker in markers),
-              "H6 真实设置无 ai-dev-gate hook")
+              "H6 真实设置无旧 legacy hook")
         check(sha(REAL_SETTINGS) == real_settings_before,
               "H6 真实设置未被修改")
 
         # Adherence log schema + anti-beautification
+        # docs/test/real-adherence-log.md 已随 v2.0.0 移除 docs/ 一起删除；文件缺失时本组降级为 SKIP。
         log_text = Path(LOG_PATH).read_text(encoding="utf-8") if os.path.isfile(LOG_PATH) else ""
-        check("每条样本必须附证据行" in log_text
-              and "不设改善目标" in log_text
-              and "记录缺口不惩罚" in log_text,
-              "日志含防美化约束")
-        rows = []
-        for line in log_text.splitlines():
-            if line.startswith("| 2026"):
-                cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-                rows.append(cells)
-        check(bool(rows) and all(len(cells) == 7 for cells in rows),
-              "日志至少一条样本且列数完整")
-        check(all(cells[3] in ("0", "1") and cells[4] in ("0", "1") and cells[5] in ("0", "1")
-                  for cells in rows), "日志 query/A/B 为 0/1")
-        check(all(cells[6] for cells in rows), "日志每条样本有证据")
-        check("## 证据" in log_text, "日志含证据区块")
+        if not log_text:
+            print("SKIP 日志防美化检查：docs/test/real-adherence-log.md 已随 docs/ 移除")
+        else:
+            check("每条样本必须附证据行" in log_text
+                  and "不设改善目标" in log_text
+                  and "记录缺口不惩罚" in log_text,
+                  "日志含防美化约束")
+            rows = []
+            for line in log_text.splitlines():
+                if line.startswith("| 2026"):
+                    cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+                    rows.append(cells)
+            check(bool(rows) and all(len(cells) == 7 for cells in rows),
+                  "日志至少一条样本且列数完整")
+            check(all(cells[3] in ("0", "1") and cells[4] in ("0", "1") and cells[5] in ("0", "1")
+                      for cells in rows), "日志 query/A/B 为 0/1")
+            check(all(cells[6] for cells in rows), "日志每条样本有证据")
+            check("## 证据" in log_text, "日志含证据区块")
 
         print("RESULT: {} PASS".format(passed))
     return 0

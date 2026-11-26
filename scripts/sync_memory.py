@@ -822,7 +822,7 @@ def selftest():
         (other11 / "remote-only-11.txt").write_text("remote only\n", encoding="utf-8")
         cloud.commit_all(str(other11), "remote only")
         cloud.run_git(["push", "origin", "main"], cwd=str(other11))
-        code, result = run_sync(book1, cfg1, timeout=1, max_attempts=1)
+        code, result = run_sync(book1, cfg1, timeout=5, max_attempts=1)
         check(code == 4 and result["status"] == "conflict", "T11 远端新增 -> conflict")
         check(not (book1 / "remote-only-11.txt").exists(), "T11 本地不拉取远端文件")
 

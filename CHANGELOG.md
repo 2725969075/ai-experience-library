@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.0.1 — 2026-11-26（仓库瘦身与开工环境文档闸门）
+
+- **移除非 Skill 必需的提示词文档**：删除仓库根的 `ai-dev-gate2.0主控提示词.md` 与 `ai-dev-gate2.0架构.md`。二者是历史主控提示词/架构备忘，不属于 Skill 交付内容；仓库定位回归「真实验证 + 事故记忆 + 错误沉淀」三主线。内容备份保留在作者本地，不随包分发，仓库内无任何引用断链。
+- **开工环境文档闸门**：开工查库新增一步——陌生机器首次开工、环境相关报错或环境可疑时，先查本机环境文档 `<案例库>/env.md`（默认 `~/.ai-casebook/env.md`），核对编译器/解释器位置与版本、已装 Skill 及作用等关键项是否漂移，发现漂移当场更新；文档缺失时先按新增模板 `assets/env_doc_template.md` 写一份最小版再继续干活。环境文档定位为手工维护的设备手册：不走 sediment 写入管线，不参与案例账目，不随 Skill 分发。
+- **发布方式**：正常提交并创建 Tag `v2.0.1`；旧 Tag `v2.0.0` 按发布原则不移动、不覆盖，仍携带被移除的两个文档，需要干净内容请从 `v2.0.1` 安装。
+- **测试适配（修复成功后保留）**：docs/ 测试报告移除后，`test_redline_rules.py` 与 `check_platform.py --selftest` 中引用 `docs/design/phase5-redline-exceptions.json`、`docs/test/real-adherence-log.md` 的检查项改为文件缺失时 SKIP；`check_platform` H6 收窄为只拦旧 legacy hook（`trigger_hint`/`hook_observe`/`stop_gate`），用户级按安装指南合法接线的 P1/P2（`recall_hook`/`sediment_hook`）不再误报。`sync_memory.py --selftest` T11 的 git 超时预算由 1 秒放宽到 5 秒（本机 git fetch 实测 1.7–2.3 秒，1 秒预算与 conflict 判定无语义关联）；T3 超时路径用例不变。三脚本复跑均为全 PASS。
+
 ## v2.0.0 — 2026-11-26（记忆闭环与正式发布版）
 
 - **P0 只读与迁移边界**：真实 Legacy 案例库保持只读；受控 manifest、staging、审批和切换组件齐备，真实库切换与生产写入不因发布而自动放开。

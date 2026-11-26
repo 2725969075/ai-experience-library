@@ -172,9 +172,13 @@ def main():
         print("PASS " + label)
 
     # Real ledger loads and is pending approval.
-    entries, error, pending = model.load_redline_exceptions(str(REAL_LEDGER))
-    check(error is None and len(entries) == 27 and pending == 27,
-          "真实台账加载：27 条、全部待审批")
+    if not REAL_LEDGER.exists():
+        # docs/ 设计文档已随 v2.0.0 移除，真实台账不再是仓库资产；此项降级为 SKIP。
+        print("SKIP 真实台账加载：docs/design/phase5-redline-exceptions.json 已随 v2.0.0 移除")
+    else:
+        entries, error, pending = model.load_redline_exceptions(str(REAL_LEDGER))
+        check(error is None and len(entries) == 27 and pending == 27,
+              "真实台账加载：27 条、全部待审批")
 
     with tempfile.TemporaryDirectory(prefix="redline-tests-") as temp:
         base = Path(temp)

@@ -2,12 +2,12 @@
 name: ai-dev-gate
 description: AI 协作任务的防假修复、真实验证与事故记忆闸门，覆盖编码与非编码故障排查（如 Word/DOCX 打不开、文件损坏、脚本或流程反复失败）。命中以下任一条件，必须主动加载本 Skill 并按工作流执行，不得只提醒用户输入 /ai-dev-gate：接到新任务准备动手；同一问题调试进入第三轮；结论被推翻或首判不成立；准备宣称已修复、验证通过、测试全绿、完成、找到根因或问题解决；闸门全绿但产物可疑；需要沉淀案例或操作手册。纯问答、纯解释、纯排版润色不触发。通过机器可检验规则、开工查库、反向验证和收尾账目，阻止假绿与重复犯错。
 when_to_use: 命中任一加载条件（开工、调试第三轮、结论被推翻、完成/根因宣称、产物可疑、需沉淀）即主动加载；/ai-dev-gate 只是手动入口；纯问答与纯排版不触发。
-version: 2.0.0
+version: 2.0.1
 ---
 
 # AI 开发质量闸门
 
-> 版本：v2.0.0（2026-11-26）。完整安装与 P1/P2 Hook 接线见 `AI_INSTALL_GUIDE.md`。
+> 版本：v2.0.1（2026-11-26）。完整安装与 P1/P2 Hook 接线见 `AI_INSTALL_GUIDE.md`。
 
 ## 唯一主线
 
@@ -93,9 +93,10 @@ version: 2.0.0
    - 小索引（active < 阈值，默认 200）返回精简索引 `entries`；大索引返回候选 `candidates`（≤5）。
    - 默认排除 `superseded` / `archived`；项目任务加 `--project <项目名>`。
 2. 读 `playbooks/00_playbooks_index.md`（若存在），查本项目操作手册。
-3. 命中后只打开候选详情（默认不超过 5 条）或手册，再定方案。
-4. 方案写明命中编号/手册名；没有命中就写“已查，无匹配”。
-5. 调试中踩到环境或工具坑，先回索引对形状，再继续试错。
+3. 查本机环境文档 `<案例库>/env.md`（默认 `~/.ai-casebook/env.md`）：陌生机器首次开工、环境相关报错或环境可疑时必查。有则先核对编译器/解释器位置与版本、已装 Skill 及作用等关键项与文档是否漂移，发现漂移顺手更新文档；没有就先按 `assets/env_doc_template.md` 写一份最小版再继续干活。环境文档是手工维护的设备手册，不走 sediment 写入管线，不参与案例账目。
+4. 命中后只打开候选详情（默认不超过 5 条）或手册，再定方案。
+5. 方案写明命中编号/手册名；没有命中就写“已查，无匹配”。
+6. 调试中踩到环境或工具坑，先回索引对形状，再继续试错。
 
 首次使用先按 `AI_INSTALL_GUIDE.md` 初始化 `~/.ai-casebook-test/default`；已有真实库只读，不强行 rebuild，也不使用 `--force`。v2 索引使用 `search_memory.py`；真实库切换与生产写入未因 v2.0 发布而自动放开。
 
@@ -383,12 +384,13 @@ python scripts/check_platform.py --selftest
 ## 参考
 
 - `AI_INSTALL_GUIDE.md`：固定 Tag 安装、P1/P2 Hook、配置、核心组件与授权边界。
-- `README.md`：v2.0.0 能力、安装、使用与已知限制。
+- `README.md`：能力、安装、使用与已知限制。
 - `references/protocol-v3.4.md`：机器红线、事故触发、沉淀结构与验收细则；legacy 章节只用于读旧数据。
 - `references/startup-prompt.md`：可直接粘贴的短版启动词。
 - `references/examples.md`：假绿、白屏和测试库首案示例。
 - `assets/incident_ledger_template.md`：可选事故现场清单。
 - `assets/reflection_draft_template.md`：v2 案例草稿模板。
+- `assets/env_doc_template.md`：本机环境文档模板（落到 `<案例库>/env.md` 使用）。
 - `assets/casebook_seed/`：空案例库种子（v2）。
 
 ## 边界
