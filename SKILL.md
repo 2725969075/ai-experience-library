@@ -2,9 +2,12 @@
 name: ai-dev-gate
 description: AI 协作任务的防假修复、真实验证与事故记忆闸门，覆盖编码与非编码故障排查（如 Word/DOCX 打不开、文件损坏、脚本或流程反复失败）。命中以下任一条件，必须主动加载本 Skill 并按工作流执行，不得只提醒用户输入 /ai-dev-gate：接到新任务准备动手；同一问题调试进入第三轮；结论被推翻或首判不成立；准备宣称已修复、验证通过、测试全绿、完成、找到根因或问题解决；闸门全绿但产物可疑；需要沉淀案例或操作手册。纯问答、纯解释、纯排版润色不触发。通过机器可检验规则、开工查库、反向验证和收尾账目，阻止假绿与重复犯错。
 when_to_use: 命中任一加载条件（开工、调试第三轮、结论被推翻、完成/根因宣称、产物可疑、需沉淀）即主动加载；/ai-dev-gate 只是手动入口；纯问答与纯排版不触发。
+version: 2.0.0
 ---
 
 # AI 开发质量闸门
+
+> 版本：v2.0.0（2026-11-26）。完整安装与 P1/P2 Hook 接线见 `AI_INSTALL_GUIDE.md`。
 
 ## 唯一主线
 
@@ -94,7 +97,7 @@ when_to_use: 命中任一加载条件（开工、调试第三轮、结论被推�
 4. 方案写明命中编号/手册名；没有命中就写“已查，无匹配”。
 5. 调试中踩到环境或工具坑，先回索引对形状，再继续试错。
 
-首次使用先运行 `python scripts/init_casebook.py`。Phase 1 的 v2 索引使用 `search_memory.py`；真实库在 Phase 5 切换确认前仍是 legacy 索引，继续按旧索引只读，不强行 rebuild；Phase 5 staging 只是副本，不等同已切换。
+首次使用先按 `AI_INSTALL_GUIDE.md` 初始化 `~/.ai-casebook-test/default`；已有真实库只读，不强行 rebuild，也不使用 `--force`。v2 索引使用 `search_memory.py`；真实库切换与生产写入未因 v2.0 发布而自动放开。
 
 ### 2. 先定验证判据
 
@@ -125,15 +128,15 @@ when_to_use: 命中任一加载条件（开工、调试第三轮、结论被推�
 2. 按「记忆行为（A/B）」的过滤清单与四道门判断：值得记就走 `create`/`update`，不值得就在回复中写一句“本次无需沉淀”。
 3. 汇报写清验证状态；不强制三节或固定格式。用户或项目明确要求时再附三节。
 4. 写入必经脚本；失败按兜底规则一行披露，不把口头记录当沉淀。
-5. 产出可复用操作知识时，可按现有手工流程更新 `playbooks/<项目名>/manual.md` 并登记索引；Phase 2 不自动写 Playbook。
+5. 产出可复用操作知识时，可按现有手工流程更新 `playbooks/<项目名>/manual.md` 并登记索引；v2.0 不自动写 Playbook。
 6. 收尾可运行 `python scripts/check_casebook.py --casebook <库路径> --mode auto` 做聚合校验；脚本写入失败时不要手工改索引补救。
-7. Phase 3：配置启用时，本地写成功会触发分离同步；本地成功不等于同步成功，状态用 `sync_memory.py status` 查看；同步失败不回滚本地。
+7. 配置启用时，本地写成功会触发分离同步；本地成功不等于同步成功，状态用 `sync_memory.py status` 查看；同步失败不回滚本地。
 
 没有真实验证证据，不许说“验证通过”。
 
 ## 记忆行为（A/B）
 
-Phase 2 的记忆触发靠本指令，不接 hook；实际是否执行以会话观察为准，不承诺平台级确定性。完整规则见 `docs/design/phase2-reflection-contract.md`（v1.0 基线）。
+记忆触发靠本指令与 P2 Stop 提醒；实际是否执行以会话观察为准，不承诺平台级确定性。完整规则见 `references/protocol-v3.4.md` 与 `AI_INSTALL_GUIDE.md`。
 
 ### A：事件驱动捕获
 
@@ -183,8 +186,8 @@ source：用户纠正 `user_correction`；自我纠错 `self_detected`；执行�
 - 标题不带编号、正文不带元数据块；信号/事故/根因/红线必填，检查可省略，`*变体*` 必有首条证据。
 - 红线去首尾空白后完整长度 ≤30（含空格标点）；超长先删修饰词。
 - `create` 前必须 `search_memory` 查重并读候选详情，之后才加 `--dedup-checked`；成功输出必须包含 `dedup-checked=yes` 行。
-- 只用 `manage_casebook.py create/update` 写入；禁止直接写 `cases/`、`00_index.md`、`archive/`，禁止手工分配编号或改元数据。
-- 真实库在 Phase 5 迁移前仍是 legacy 索引，只读；Phase 2 写入只对 v2 测试库或已迁移库。
+- 只用 `sediment.py create/append` 写入；禁止直接写 `cases/`、`00_index.md`、`archive/`，禁止手工分配编号或改元数据。
+- 真实库保持只读；自动写入只对测试根下的 v2 测试库开放，已迁移库也不能绕过显式授权。
 
 ### 敏感信息
 
@@ -197,7 +200,7 @@ source：用户纠正 `user_correction`；自我纠错 `self_detected`；执行�
 
 - 结构/红线/同名/敏感/参数错误：修正草稿后重试，最多 2 轮（共 3 次 `create`）。
 - 索引不是 v2：不写；被授权的测试/开发库先 `rebuild-index --write --migrate-history`，真实库保持只读并报告。
-- legacy 目标：不写，说明 Phase 5 前只读。
+- legacy 或真实目标：不写，说明 v2.0 保持只读。
 - 锁/权限/磁盘/脚本异常：停止重试，保留草稿。
 - 任何未写入都要在完成回复一行披露：`未沉淀：<形状名>（草稿 <路径>）；原因：<错误摘要>。`
 - 不得静默丢弃、不得把回复里的正文当“已记录”、不得绕过脚本手写案例或改索引。记忆失败不阻塞任务主线，但必须在回复中可见。
@@ -218,13 +221,13 @@ source：用户纠正 `user_correction`；自我纠错 `self_detected`；执行�
 ## 案例库怎么用
 
 - `cases/`：跨项目可复用的“形状层”案例；`playbooks/`：项目专属操作手册和脚本资产。
-- 新案例用 `create` 分配 C- 编号，默认 `provisional` 并立即写入索引；同形状用 `update` 追加证据，不建双编号。
-- `create` 前先查重，之后才加 `--dedup-checked`；成功输出包含 `dedup-checked=yes` 行。
+- 新案例用 `sediment.py create` 分配 C- 编号，默认 `provisional` 并立即写入索引；同形状用 `sediment.py append` 追加证据，不建双编号。
+- `create` 前先 `probe` 查重并读候选详情，之后才加 `--dedup-checked`；JSON `ok=true` 才算成功。
 - 写入前脚本扫描敏感信息；命中 BLOCK 即拒绝且零写入，删改草稿后重试。
 - 草稿放系统临时目录，文件名按 sanitize 规则生成，不放进案例库。
-- `update C-xxx --note` 追加变体并更新 hit_count/updated_at；不得重写事故/根因/红线。
-- `status C-xxx --to verified/superseded/archived --reason` 做可信度/生命周期迁移；verified 需要 medium/high confidence。
-- 旧 D-/legacy C- 在 Phase 5 前只读；不再新建 D-，不再使用三次命中。
+- `append C-xxx --note` 追加变体并更新 hit_count/updated_at；不得重写事故/根因/红线。
+- `status` 只做显式授权的可信度/生命周期迁移；verified 需要 medium/high confidence，不能绕过真实库只读边界。
+- 旧 D-/legacy C- 与真实案例库保持只读；不再新建 D-，不再使用三次命中。
 - 索引 v2 尾部只有对账行和转正链；健康行已退役，历史链在 `archive/ledger-history.md`。
 - 每条案例必须能回答：“它能让 AI 多识别出哪类变体？”答不出就不入库。
 
@@ -233,12 +236,7 @@ source：用户纠正 `user_correction`；自我纠错 `self_detected`；执行�
 以下命令在 Skill 根目录（包含 `scripts/` 的目录）执行；从其他目录调用时改用脚本绝对路径。
 
 ```bash
-python scripts/init_casebook.py
-python scripts/manage_casebook.py create --casebook <库路径> --source <正文.md> \
-  --origin execution_failure --scope global --confidence low --dedup-checked
-python scripts/manage_casebook.py update C-xxx --casebook <库路径> --note "日期 + 新证据"
-python scripts/manage_casebook.py status C-xxx --casebook <库路径> --to verified \
-  --reason "<证据理由>" --confidence medium
+python scripts/init_casebook.py --target ~/.ai-casebook-test/default
 python scripts/manage_casebook.py list --casebook <库路径>
 python scripts/manage_casebook.py rebuild-index --casebook <库路径> --write --migrate-history
 python scripts/manage_casebook.py rebuild-index --casebook <库路径> --check
@@ -246,6 +244,25 @@ python scripts/manage_casebook.py --selftest
 python scripts/privacy_filter.py --selftest
 python scripts/search_memory.py --casebook <库路径> --query "<关键词>" --limit 5
 python scripts/search_memory.py --selftest
+python scripts/recall_hook.py --selftest
+python scripts/sediment.py probe --casebook <库路径> --query "<经验摘要>"
+python scripts/sediment.py create --casebook <测试库> --draft <草稿.md> \
+  --origin execution_failure --dedup-checked
+python scripts/sediment.py append --casebook <测试库> C-xxx --note "<新证据>"
+python scripts/sediment.py --selftest
+python scripts/sediment_hook.py --selftest
+python scripts/usage_feedback.py record --casebook <库路径> --case-id C-xxx \
+  --session-id <会话标识> --log-root <日志目录> --detail-read true \
+  --applicability applicable --adopted true --action-changed true \
+  --outcome effective --evidence "<≤240字证据>" --finalized
+python scripts/usage_feedback.py show --log-root <日志目录> --session-id <会话标识>
+python scripts/experience_quality.py review --casebook <库路径> --case-id C-xxx
+python scripts/experience_quality.py observe --casebook <库路径> --case-id C-xxx
+python scripts/experience_quality.py apply --casebook <库路径> --input <模型评估.json>
+python scripts/experience_quality.py rollback --casebook <库路径> --case-id C-xxx \
+  --revision-id <修正编号> --reason "<回滚原因>"
+python scripts/test_p3_usage.py --test-root <独立测试根>
+python scripts/test_p4_usage.py
 python scripts/cloud_casebook.py choose local
 python scripts/cloud_casebook.py setup --repo <GitHub/Gitee链接> --confirm-private
 python scripts/cloud_casebook.py status
@@ -266,7 +283,6 @@ python scripts/check_forbidden_patterns.py <path>
 python scripts/check_skill.py
 python scripts/check_skill.py --release <解压目录>
 python scripts/wire_install.py --project-root <项目根> --dry-run
-python scripts/wire_install.py --project-root <项目根> --with-prompt-hook
 python scripts/stop_gate.py --selftest-pipe
 python scripts/trigger_hint.py --selftest
 python scripts/hook_observe.py --selftest
@@ -294,48 +310,85 @@ python scripts/check_platform.py --selftest
 
 ## 云同步与备份（可选）
 
-- Phase 3：配置启用且 `auto_sync=true` 时，`create/update/status` 本地成功后触发分离同步 worker；主命令不等待，退出码只由本地事务决定。
+- 配置启用且 `auto_sync=true` 时，`create/update/status` 本地成功后触发分离同步 worker；主命令不等待，退出码只由本地事务决定。
 - 本地写成功 ≠ 同步成功。状态以 `python scripts/sync_memory.py status --casebook <库路径> --format json` 为准；不是 `synced` 时不得说“已同步/已备份”，同步失败也不回滚本地。
 - 只做单向推送：不 pull、不 merge、不 rebase、不 force。远端未知变更 → `conflict`，远端不变，本地副本存到案例库外；不自动合并，不自动拉取。
 - 远端是镜像不是备份：本地删除会反映到远端；不承诺保留本地已删除文件（Git 历史可能保留，但不作承诺）。
 - 同步内容含索引、规则、手册、草稿与历史等全部快照文件，推送前逐文件过 `privacy_filter`；BLOCK 命中时本次同步整体中止、远端不变，删除/抽象后重试，不自动改写。
 - 凭据只来自系统 Git 凭据管理器或 SSH Agent；不把令牌写入案例库、日志、状态、remote URL 或 `.git/config`；凭据缺失时快速失败，不交互等待。
 - `sync_memory.py sync/retry/status/trigger` 是同步入口；`cloud_casebook.py setup/choose/disable/status/restore` 仍是手动配置/恢复工具，`restore` 不属于同步。
-- 安装方仍需询问并记录云端选择：不启用运行 `cloud_casebook.py choose local`，启用走 `setup`；不得代替使用者选择。安装副本同步留到 Phase 4 前授权。
+- 安装方仍需询问并记录云端选择：不启用运行 `cloud_casebook.py choose local`，启用走 `setup`；不得代替使用者选择，也不得自动上传个人数据。
 - 恢复必须先验证远端快照；目标已有案例库时先整体移走备份，用户明确加 `--yes` 后才替换。
 
-## 平台触发与真实遵循度（Phase 4）
+## 平台触发与边界
 
-- Hook 只触发，不改变语义：注入提示/记录事实，不判断值得记、根因、scope，不写案例/索引/同步状态/配置（hook 自己的临时触发计数/观察日志除外），不阻断、不强制格式；SKILL 是唯一语义层。
-- 无 hook 时 SKILL-only 仍可工作；有 hook 时 A/B 决策不变；hook 失败/坏输入 fail-open。
-- 测试只在测试库 + 测试配置 + 临时项目设置；真实库 hook 启用需产品负责人亲自确认；`--with-hooks` 是 legacy 阻断闸门，不进入 Phase 4 记忆触发路径。
-- 真实遵循度记录在 `docs/test/real-adherence-log.md`：query/A/B 三个 0/1 + 证据行；每条样本附证据；query=0/B=0 不设改善目标、不做承诺；记录缺口不惩罚；不作门禁，不改变 A/B 判定。
+- Hook 只触发，不改变语义：注入提示/记录事实，不判断值得记、根因、scope，不写案例/索引/同步状态/配置（hook 自己的临时触发计数/事件日志除外），不强制格式；SKILL 是唯一语义层。
+- 无 hook 时 SKILL-only 仍可工作；有 hook 时 A/B 决策不变；hook 失败或坏输入 fail-open。
+- P1/P2 默认使用测试库和用户级 Hook；真实库保持只读。测试只在测试库、测试配置和临时项目设置中进行。
 
 ## 强制触发通道
 
 本节只讲**接线**，不定义触发；触发以「触发判定」为准。接线解决「规则是否在眼前」，不改变「命中后必须加载」这条要求。
 
 1. 项目 `AGENTS.md` 写入开工查库、调试第 3 轮强制加载和收尾闸门。
-2. 用户级记忆写入同样的动作口令。
-3. 可选 `--with-observe-hook`：Stop 事件非阻断观察/提醒；`--with-hooks` 是 legacy 阻断闸门，不用于 Phase 4。
-4. 可选 `--with-prompt-hook`：UserPromptSubmit 每轮注入触发卡。
+2. 用户级 `settings.json` 注册 P1 `recall_hook.py` 与 P2 `sediment_hook.py`。
+3. `wire_install.py` 默认只写项目命令块；其旧 Hook 标志不会注册 P1/P2。
 
-运行 `python scripts/wire_install.py --project-root <项目根>` 写入项目命令块；只有使用者明确同意后才可加 `--with-prompt-hook` 或 `--with-observe-hook` 修改 `settings.json`；真实库 hook 启用需产品负责人单独确认。
+完整接线、配置合并、备份和授权边界见 `AI_INSTALL_GUIDE.md`。只有使用者明确同意后才可修改 `settings.json` 或项目配置。Hook 不能代替模型调用 Skill；实际是否触发必须以新会话注入块和事件记录为准。
 
-hook 只能注入上下文/记录事实，不阻断、不能代替模型调用 Skill；装了 hook 也不等于自动加载已保证。实际是否加载以会话中的 Skill 工具调用为准。旧 `stop_gate.py`/三节/云端选择阻断属于 legacy，不进入 Phase 4 记忆触发路径；如需保留按项目单独确认。
+## 新会话自动检索（P1）
+
+- `scripts/recall_hook.py` 是用户级 `UserPromptSubmit` hook：会话首轮用用户任务描述调用 `search_memory`，注入 ≤3 条候选、信号摘要与详情路径；不注入完整案例库，不替模型判定适用性。
+- 触发边界：首轮必查；后续仅在有新任务信号、距上次超过冷却（默认 10 分钟）、未达单会话上限（默认 3 次）且 prompt 不同时再查；确认语与过短输入跳过。
+- 路径与开关：`~/.ai-dev-gate/recall.json`（`casebook`/`top_n`/`cooldown_minutes`/`max_per_session`/`enabled`）或 `AI_DEV_GATE_CASEBOOK`；未配置时从 cwd 向上查找 `.ai-casebook`，再回退 `~/.ai-casebook`。
+- 只读与 fail-open：真实库只调用 search/parse；触发状态与事件日志只写 `~/.ai-dev-gate/recall/`；坏输入、库不可用、索引异常、无命中一律 exit 0，不阻断任务、不重试、不虚报命中。
+- P1 是真实设置中的只读例外，但是否启用仍按 `AI_INSTALL_GUIDE.md` 取得用户明确同意；legacy `stop_gate.py`/`trigger_hint.py`/`hook_observe.py` 不进入默认设置。
+- 验证口径：以会话 transcript 是否出现注入块、`events.jsonl` 是否有对应事件、模型是否读取候选详情并调整行动为准；脚本执行成功不等于模型已获得结果。
+
+## 收尾自动沉淀（P2）
+
+- `scripts/sediment_hook.py` 是用户级 `Stop` hook：Agent 完成响应后判断是否到实质任务边界，用 `decision=block` 注入一次「收尾沉淀检查」提醒，让模型继续完成 B 三问。`stop_hook_active=true` 直接放行防循环；短回复、无任务信号、已含「本次无需沉淀/已写入」结论、冷却期内、超单会话上限均跳过。
+- 触发不等于写入：是否值得记、同根因还是新根因，仍由模型按「记忆行为（A/B）」与四道门判断；hook 不判断语义、不检索、不写库。
+- `scripts/sediment.py` 是确定性写入管线：`probe` 查重；`create` 包 `manage_casebook create`；`append` 包 `manage_casebook update`。写入后必须复验「文件存在可解析、索引行存在、检索能命中」，复验失败按写入前快照回滚并报告失败阶段；只有 JSON `ok=true` 才算写入成功。
+- 路径边界：`create/append` 只接受 v2 索引且位于 `AI_DEV_GATE_TEST_ROOT`（默认 `~/.ai-casebook-test`）之下的独立子库；拒绝真实库、legacy 库与测试根之外的路径。真实库继续只读，迁移为 v2 也不能绕过显式授权。
+- 开关与状态：`~/.ai-dev-gate/sediment.json`（`enabled`/`casebook`/`cooldown_minutes`/`max_per_session`/`min_reply_chars`）；`casebook` 为空时不触发。状态与事件日志只写 `~/.ai-dev-gate/sediment/`，不保存回复正文。
+- 失败披露：写入失败、被拒绝或复验回滚时，必须在回复中一行写明原因与草稿路径；不得把口头总结当已沉淀，不得绕过脚本手改案例或索引。
+- 平台限制：Qoder 没有「任务语义已结束」事件，本 hook 用 `Stop` + 回复启发式判定边界，纯问答可能被提醒一次；这是触发层的近似，不宣称平台能识别任务语义。
+
+## 历史经验使用反馈（P3–P4）
+
+- 只回答「哪条经验被哪个会话读到、判断适用、实际采用并产生什么结果」；命中次数不是使用成功，不建报表或治理系统。
+- `scripts/usage_feedback.py` 追加 JSONL：`case_id`、`casebook_key`、`session_id`、`retrieved`、`detail_read`、`applicability`、`adopted`、`action_changed`、`outcome`、`evidence`、`needs_review`、`finalized`、时间戳；未确认布尔字段为 `null`，结果未知为 `unknown`。
+- Hook 只确定记录 `retrieved`；模型负责声明读取、适用、采用与结果，脚本只校验字段一致性。`adopted=true` 必须先读详情且判定适用；有效/部分有效/无效必须同时有行动改变和短证据；不适用不得记采用。
+- 已采用但未验证时记 `unknown`，不得提前记 `effective`；`not_applicable` 是合法结果。`needs_review` 只标记待复核，本阶段不自动修改旧案例。
+- `~/.ai-dev-gate/usage.json` 控制自动反馈：`enabled`/`mode`/`log_root`/`allowed_production_roots`/`test_root`/`partition`/`project`/`device_key`/`max_per_session`；默认缺省即不自动写入，加载配置不覆盖原文件。
+- `mode=test` 保持 P3 边界：日志根必须位于测试根下的独立目录。`mode=production` 必须同时满足：位于用户目录下、与测试根不重叠、在 `allowed_production_roots` 显式允许列表中、与真实案例库不重叠；缺省允许根仅为 `~/.ai-dev-gate/usage`。
+- 生产配置示例：`{"enabled":true,"mode":"production","log_root":"~/.ai-dev-gate/usage","allowed_production_roots":["~/.ai-dev-gate/usage"]}`。生产反馈日志独立于真实案例库和 P2/P3 测试证据。
+- Global / Project / Device-local 使用不同日志分区；项目与设备只存哈希。项目案例不得落入 global；Device-local 缺少设备键时拒绝。证据 ≤240 字，敏感信息或绝对路径命中即拒绝。
+- P1 在命中时写 `retrieved` 并提示阶段边界；P2 Stop 只对已检索且未明确 `detail_read=false`、未 `finalized` 的记录提醒，未读者可记 `detail_read=false + unknown + finalized` 正常结案；轻量回复跳过，`stop_hook_active=true` 放行防循环。提醒不是语义判定，模型不得为满足提醒而强制采用经验。
+- 写入采用文件锁、失败回滚和写后读回复验；损坏、权限、磁盘或配置错误返回 `ok=false` 与 `error_code`，Hook fail-open 且保留诊断，不虚报成功。
+- 真实案例库继续只读；反馈日志不得保存任务正文、查询词、完整工具输出或本机路径。记录成功以脚本 JSON `ok=true` 和 `show` 最新状态为准。
+
+## 经验质量自适应与修正（P5）
+
+- `scripts/experience_quality.py` 把已 `finalized` 反馈转为证据观察：同会话只取一次，`unknown` 不增信，`not_applicable` 不降质；有效/无效可信度区分单次、多次独立、部分有效、未验证、条件不明和可能过时。
+- 独立验证同时受会话、环境键和证据引用约束：可用 `usage_feedback.py --environment-key <不含路径的环境标识>` 与 `--evidence-ref <实际证据包SHA-256>`；相同环境的重复结果不会因会话不同就自动算作完全独立证据，只有模型声明、没有证据引用的有效结果不计入已验证。
+- 模型负责根因、范围、环境变化、矛盾和价值判断；脚本只负责证据关联、结构校验、版本追加、文件锁、原子写入、回滚、索引一致性和隐私隔离。不得用关键词计数或反馈数量直接改写正文。
+- `review` 输出案例、真实反馈和 `assessment_template`；`apply` 接受模型结构化评估。部分有效可补充条件、有效步骤、未解决问题和缺失检查；多次独立无效才可评估 `superseded`；矛盾保留双方原文，不能区分范围时写 `unresolved`。
+- 修正采用独立追加记录，保留关联反馈、前后版本、原因、条件、验证状态、时间和回滚入口；测试库状态迁移同步案例与索引，原始正文受保护哈希约束。
+- P1 召回同时注入 P5 可信度、适用条件和未决矛盾；P2 Stop 自动观察新反馈，并对需要语义评估的记录提醒一次。提醒不等于自动改写，模型不得为通过提醒强制采用或补充。
+- `~/.ai-dev-gate/quality.json` 控制 P5。生产配置必须 `mode=production`、`casebook_writes=false`，存储根在用户目录且显式允许；真实 Legacy 只保存独立评估，`application=evaluation_only` 表示修正安全待启用。
+- 测试修正只接受 `AI_DEV_GATE_TEST_ROOT` 下的 v2 库，存储与案例库分离；Global / Project / Device-local 使用独立证据分区。回滚只针对当前修正，历史记录不删除。
 
 ## 参考
 
-- `docs/design/phase1-data-contract.md`：Phase 1 v2 数据契约（案例格式/索引/检索/命令/校验）。
-- `docs/design/phase2-reflection-contract.md`：Phase 2 A/B 反思与事件捕获契约（v1.0 基线）。
-- `docs/design/phase3-sync-contract.md`：Phase 3 单向云同步契约（v1.0 基线）。
-- `docs/design/phase4-platform-contract.md`：Phase 4 平台适配/hook/遵循度契约（v1.0 基线）。
-- `docs/design/phase5-migration-contract.md`：Phase 5 迁移/切换契约（staging；真实切换需二次确认）。
-- `docs/test/real-adherence-log.md`：结构化真实遵循度记录（不作门禁）。
-- `references/protocol-v3.4.md`：机器红线、事故触发、沉淀结构与验收细则。
+- `AI_INSTALL_GUIDE.md`：固定 Tag 安装、P1/P2 Hook、配置、核心组件与授权边界。
+- `README.md`：v2.0.0 能力、安装、使用与已知限制。
+- `references/protocol-v3.4.md`：机器红线、事故触发、沉淀结构与验收细则；legacy 章节只用于读旧数据。
 - `references/startup-prompt.md`：可直接粘贴的短版启动词。
-- `references/examples.md`：假绿、白屏和空库创建案例示例。
-- `assets/incident_ledger_template.md`：事故现场清单（旧版可选）。
+- `references/examples.md`：假绿、白屏和测试库首案示例。
+- `assets/incident_ledger_template.md`：可选事故现场清单。
+- `assets/reflection_draft_template.md`：v2 案例草稿模板。
 - `assets/casebook_seed/`：空案例库种子（v2）。
 
 ## 边界
@@ -346,6 +399,8 @@ hook 只能注入上下文/记录事实，不阻断、不能代替模型调用 S
 - 覆盖编码与非编码故障排查；纯问答、纯解释和纯排版润色不进入完整闸门。
 - 「使用了 Word/文档」不是触发理由；出现故障、损坏、反复失败或修复宣称才是。
 - 不承诺平台级确定性自动加载；自动入口是模型识别加接线提示，回归以实际会话为准。
-- Phase 2 不接 hook；A/B 记忆行为是否实际执行属于会话观察项，不以静态规则宣称已自动触发。
-- Phase 3 云同步只承诺脚本退出码/状态标记/重试上限，不承诺远端实时一致；远端是镜像不是备份。
-- Phase 4 hook 只触发，不改变语义；真实库 hook 未启用；遵循度记录不作门禁，不把测试样本当真实遵循证明。
+- A/B 判断仍由模型执行；P2 只用 Stop hook 触发收尾检查，不以 hook 代替语义判断。
+- P3/P4 只记录经验使用反馈；命中、读取、采用、有效必须分开，真实库仍只读；反馈日志只写测试根或显式允许的独立生产根。
+- P5 只根据真实反馈改善经验；语义判断归模型，确定性写入归脚本，生产 Legacy 修正保持安全待启用。
+- 云同步只承诺脚本退出码、状态标记和重试上限，不承诺远端实时一致；远端是镜像不是备份。
+- Hook 只触发，不改变语义；真实库保持只读，用户级只读召回与收尾检查 hook 需按安装指南授权启用，案例自动写入仍仅限测试库。

@@ -37,3 +37,47 @@ scratch/
 # Backups
 *.bak
 *.bak*
+
+# Local casebooks and user data (never commit)
+/.ai-casebook/
+/.casebook/
+/casebook/
+/casebooks/
+/data/casebook/
+/.ai-dev-gate/
+
+# Personal logs and session data
+logs/
+*.log.*
+*.jsonl
+*.trace
+sessions/
+history/
+
+# Device information
+devices/
+/device-info*.json
+/*.device.json
+
+# Test data and generated reports
+/test-data/
+/test_output/
+/test-results/
+/coverage/
+.coverage
+htmlcov/
+docs/**/fixtures/
+docs/**/test-output/
+
+# Local configuration
+settings.local.json
+config.local.json
+
+# Additional secrets (never commit)
+*.secret
+*.p8
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+credentials*.json

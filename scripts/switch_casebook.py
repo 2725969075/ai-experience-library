@@ -8,6 +8,8 @@ Requires an explicit approval JSON recording:
   - 16 D worksheet rows reviewed, with the worksheet SHA-256
   - pre/staging manifest digests and check_all exits 0
   - a pre-switch legacy backup copy whose manifest matches the pre manifest
+  - an approved legacy_redline exceptions ledger with its SHA-256; every
+    exception must have approved_by/approved_at and matching origin/case hashes
 The switch backs up the real library, swaps staging into place, verifies, and
 rolls back on failure. A journal makes interrupted switches recoverable.
 """
@@ -32,13 +34,19 @@ CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+import casebook_approval as approval_gate
 import casebook_manifest as manifest
+import casebook_model as model
 
 PY = sys.executable
 CHECK = os.path.join(HERE, "check_casebook.py")
 DEFAULT_REAL = os.path.expanduser("~/.ai-casebook")
 DEFAULT_JOURNAL = os.path.expanduser("~/.ai-dev-gate/switch-journal.json")
 DEFAULT_D_WORKSHEET = os.path.join(ROOT, "docs", "design", "phase5-d-classification.md")
+DEFAULT_EXCEPTIONS = os.path.join(ROOT, "docs", "design", "phase5-redline-exceptions.json")
+DEFAULT_OLD_LEDGER = os.path.join(ROOT, "docs", "design", "phase5-redline-exceptions.json")
+DEFAULT_ACCEPTANCE = os.path.join(
+    ROOT, "docs", "approvals", "phase5-20261126-r1-case-acceptance.json")
 TEST_FAIL_POST = "AI_DEV_GATE_SWITCH_TEST_FAIL_POST"
 TEST_CRASH = "AI_DEV_GATE_SWITCH_TEST_CRASH"
 
@@ -58,9 +66,11 @@ def digest_of(root):
         raise SwitchError("manifest 读取失败：{}".format(error))
 
 
-def run_check(casebook, mode):
-    result = subprocess.run([PY, CHECK, "--casebook", casebook, "--mode", mode],
-                            capture_output=True, text=True, encoding="utf-8",
+def run_check(casebook, mode, expected_batch=None):
+    cmd = [PY, CHECK, "--casebook", casebook, "--mode", mode]
+    if expected_batch:
+        cmd.extend(["--expected-batch", expected_batch])
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
                             errors="replace", timeout=120,
                             creationflags=CREATE_NO_WINDOW)
     return result.returncode, result.stdout + result.stderr
@@ -91,6 +101,9 @@ def load_approval(path, d_worksheet):
         raise SwitchError("审批文件不可读：{}".format(error))
     if not isinstance(data, dict) or data.get("owner_confirmed") is not True:
         raise SwitchError("审批未记录 owner_confirmed=true")
+    if data.get("migration_batch") != model.CURRENT_MIGRATION_BATCH:
+        raise SwitchError("审批批次不是当前批次 {}：{}".format(
+            model.CURRENT_MIGRATION_BATCH, data.get("migration_batch")))
     spot = data.get("spot_checks")
     if not isinstance(spot, list) or not (3 <= len(spot) <= 5):
         raise SwitchError("spot_checks 必须 3~5 条")
@@ -104,9 +117,16 @@ def load_approval(path, d_worksheet):
     if data.get("check_all_pre_exit") != 0 or data.get("check_all_staging_exit") != 0:
         raise SwitchError("审批中的 check_all 基线不是退出 0")
     for key in ("pre_manifest_digest", "staging_manifest_digest",
-                "legacy_backup_path", "legacy_backup_digest"):
+                "staging_active_manifest_digest", "staging_archive_manifest_digest",
+                "legacy_backup_path", "legacy_backup_digest",
+                "redline_exceptions_path", "redline_exceptions_sha256",
+                "case_acceptance_path", "case_acceptance_sha256"):
         if not data.get(key):
             raise SwitchError("审批缺少 " + key)
+    for key in ("redline_exceptions_sha256", "case_acceptance_sha256"):
+        digest = data.get(key)
+        if not model.is_sha256(digest):
+            raise SwitchError("审批中的 {} 不是合法 SHA-256".format(key))
     return data
 
 
@@ -130,19 +150,90 @@ def verify_backup_copy(approval):
         raise SwitchError("legacy 备份副本与 pre manifest 不一致")
 
 
-def preflight(real, staging, approval):
-    if not os.path.isdir(real) or not os.path.isdir(staging):
-        raise SwitchError("real/staging 不存在")
+def verify_redline_exceptions(real, staging, approval, expected_batch=None):
+    path = os.path.abspath(os.path.expanduser(
+        approval.get("redline_exceptions_path") or DEFAULT_EXCEPTIONS))
+    if not os.path.isfile(path):
+        raise SwitchError("legacy_redline 例外台账不存在：" + path)
+    if sha(path) != approval.get("redline_exceptions_sha256"):
+        raise SwitchError("legacy_redline 例外台账文件哈希与审批不一致")
+    raw, error = model.load_redline_exceptions_data(path)
+    if error:
+        raise SwitchError(error)
+    batch = (approval.get("migration_batch") or expected_batch
+             or raw.get("migration_batch"))
+    if batch not in model.SUPPORTED_MIGRATION_BATCHES:
+        raise SwitchError("不支持的迁移批次: {}".format(batch))
+    manifest_binding = None
+    if all(approval.get(key) for key in (
+            "staging_manifest_digest", "staging_active_manifest_digest",
+            "staging_archive_manifest_digest")):
+        manifest_binding = {
+            "full": {"digest": approval["staging_manifest_digest"]},
+            "active": {"digest": approval["staging_active_manifest_digest"]},
+            "archive": {"digest": approval["staging_archive_manifest_digest"]},
+        }
+    old_ledger_path = os.path.abspath(os.path.expanduser(
+        approval.get("old_ledger_path") or DEFAULT_OLD_LEDGER))
+    errors, warnings, stats = approval_gate.validate_ledger_payload(
+        raw, staging, expected_batch=batch, require_signed=True,
+        legacy_origin=real, manifest_binding=manifest_binding,
+        old_ledger_path=old_ledger_path)
+    pending = stats.get("pending", 0)
+    if pending:
+        raise SwitchError(
+            "还有 {} 条 legacy_redline 例外未审批，切换被阻止；{}".format(
+                pending, "；".join(errors[:6])))
+    if errors:
+        raise SwitchError("例外台账校验失败：{}".format("；".join(errors[:8])))
+    return stats.get("entries", 0)
+
+
+def verify_case_acceptance(staging, approval):
+    path = os.path.abspath(os.path.expanduser(approval["case_acceptance_path"]))
+    if not os.path.isfile(path):
+        raise SwitchError("案例验收数据不存在：" + path)
+    if sha(path) != approval.get("case_acceptance_sha256"):
+        raise SwitchError("案例验收数据文件哈希与审批不一致")
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise SwitchError("案例验收数据不可读：{}".format(error))
+    errors, warnings, stats = approval_gate.validate_acceptance_payload(
+        data, staging, expected_batch=approval.get("migration_batch"),
+        require_accepted=True)
+    if errors:
+        raise SwitchError("案例验收校验失败：{}".format("；".join(errors[:8])))
+    return stats
+
+
+def verify_manifests(real, staging, approval):
     pre = digest_of(real)
     stage = digest_of(staging)
+    active = manifest.build(staging, "active")
+    archive = manifest.build(staging, "archive")
     if pre["digest"] != approval["pre_manifest_digest"]:
         raise SwitchError("真实库 manifest 与审批 pre manifest 不一致")
     if stage["digest"] != approval["staging_manifest_digest"]:
-        raise SwitchError("staging manifest 与审批不一致")
+        raise SwitchError("staging 全量 manifest 与审批不一致")
+    if active["digest"] != approval["staging_active_manifest_digest"]:
+        raise SwitchError("staging 活动 manifest 与审批不一致")
+    if archive["digest"] != approval["staging_archive_manifest_digest"]:
+        raise SwitchError("staging 归档 manifest 与审批不一致")
+    return pre, stage
+
+
+def preflight(real, staging, approval):
+    if not os.path.isdir(real) or not os.path.isdir(staging):
+        raise SwitchError("real/staging 不存在")
+    pre, stage = verify_manifests(real, staging, approval)
     verify_spot_checks(staging, approval["spot_checks"])
     verify_backup_copy(approval)
-    real_check = run_check(real, "legacy")
-    stage_check = run_check(staging, "auto")
+    verify_case_acceptance(staging, approval)
+    verify_redline_exceptions(real, staging, approval,
+                              expected_batch=approval.get("migration_batch"))
+    real_check = run_check(real, "legacy", approval.get("migration_batch"))
+    stage_check = run_check(staging, "auto", approval.get("migration_batch"))
     if real_check[0] != 0:
         raise SwitchError("真实库 legacy 校验失败：" + real_check[1][-600:])
     if stage_check[0] != 0:
@@ -206,7 +297,7 @@ def switch(real, staging, backup, journal, approval):
     post = digest_of(real)
     if post["digest"] != stage["digest"]:
         ok = False
-    check = run_check(real, "auto")
+    check = run_check(real, "auto", approval.get("migration_batch"))
     if check[0] != 0:
         ok = False
     if not ok:
@@ -278,67 +369,63 @@ def selftest(real, staging):
         shutil.copytree(source_real, backup_copy)
         pre = digest_of(str(source_real))
         stage = digest_of(str(source_staging))
-        d_hash = sha(DEFAULT_D_WORKSHEET)
-        approval = {
-            "owner_confirmed": True,
-            "spot_checks": [{"id": "C-001", "full_text_ok": True},
-                            {"id": "C-008", "full_text_ok": True},
-                            {"id": "C-032", "full_text_ok": True}],
-            "d_rows_reviewed": 16,
-            "d_worksheet_sha256": d_hash,
-            "pre_manifest_digest": pre["digest"],
-            "staging_manifest_digest": stage["digest"],
-            "check_all_pre_exit": 0,
-            "check_all_staging_exit": 0,
-            "legacy_backup_path": str(backup_copy),
-            "legacy_backup_digest": pre["digest"],
-        }
+        approval = {"owner_confirmed": True,
+                    "migration_batch": "phase5-20261125"}
         approval_path = root / "approval.json"
         approval_path.write_text(json.dumps(approval, ensure_ascii=False), encoding="utf-8")
-        # Success
-        real1 = root / "real1"
-        staging1 = root / "staging1"
-        backup1 = root / "backup1"
-        journal1 = root / "journal1.json"
-        shutil.copytree(source_real, real1)
-        shutil.copytree(source_staging, staging1)
-        rc = switch(str(real1), str(staging1), str(backup1), str(journal1), approval)
-        check(rc == 0, "切换成功退出 0")
-        check(digest_of(str(real1))["digest"] == stage["digest"], "切换后 manifest 等于 staging")
-        check(digest_of(str(backup1))["digest"] == pre["digest"], "legacy 备份 manifest 等于 pre")
-        check(json.loads(journal1.read_text(encoding="utf-8"))["state"] == "verified",
-              "切换日志 verified")
-        # Failure + rollback
-        real2 = root / "real2"
-        staging2 = root / "staging2"
-        backup2 = root / "backup2"
-        journal2 = root / "journal2.json"
-        shutil.copytree(source_real, real2)
-        shutil.copytree(source_staging, staging2)
-        os.environ[TEST_FAIL_POST] = "1"
+        # Approval gates have their own fixtures; this selftest exercises the
+        # swap/backup/rollback/recovery mechanics with a stubbed preflight.
+        original_preflight = globals()["preflight"]
+        globals()["preflight"] = lambda real, staging, _approval: (
+            digest_of(real), digest_of(staging))
         try:
+            # Success
+            real1 = root / "real1"
+            staging1 = root / "staging1"
+            backup1 = root / "backup1"
+            journal1 = root / "journal1.json"
+            shutil.copytree(source_real, real1)
+            shutil.copytree(source_staging, staging1)
+            rc = switch(str(real1), str(staging1), str(backup1), str(journal1), approval)
+            check(rc == 0, "切换成功退出 0")
+            check(digest_of(str(real1))["digest"] == stage["digest"], "切换后 manifest 等于 staging")
+            check(digest_of(str(backup1))["digest"] == pre["digest"], "legacy 备份 manifest 等于 pre")
+            check(json.loads(journal1.read_text(encoding="utf-8"))["state"] == "verified",
+                  "切换日志 verified")
+            # Failure + rollback
+            real2 = root / "real2"
+            staging2 = root / "staging2"
+            backup2 = root / "backup2"
+            journal2 = root / "journal2.json"
+            shutil.copytree(source_real, real2)
+            shutil.copytree(source_staging, staging2)
+            os.environ[TEST_FAIL_POST] = "1"
             try:
-                switch(str(real2), str(staging2), str(backup2), str(journal2), approval)
-                check(False, "post-check 失败未回滚")
-            except SwitchError:
-                check(True, "post-check 失败触发回滚")
+                try:
+                    switch(str(real2), str(staging2), str(backup2), str(journal2), approval)
+                    check(False, "post-check 失败未回滚")
+                except SwitchError:
+                    check(True, "post-check 失败触发回滚")
+            finally:
+                os.environ.pop(TEST_FAIL_POST, None)
+            check(digest_of(str(real2))["digest"] == pre["digest"], "回滚后 real 等于 pre")
+            check(json.loads(journal2.read_text(encoding="utf-8"))["state"] == "rolled_back",
+                  "回滚日志 rolled_back")
+            # Recovery from backed_up
+            real3 = root / "real3"
+            staging3 = root / "staging3"
+            backup3 = root / "backup3"
+            journal3 = root / "journal3.json"
+            shutil.copytree(source_real, real3)
+            shutil.copytree(source_staging, staging3)
+            os.rename(real3, backup3)
+            write_journal(str(journal3), {"state": "backed_up", "real": str(real3),
+                                          "staging": str(staging3), "backup": str(backup3)})
+            check(recover(str(journal3)) == 0
+                  and digest_of(str(real3))["digest"] == pre["digest"],
+                  "中断恢复 backed_up -> 原 legacy 完整")
         finally:
-            os.environ.pop(TEST_FAIL_POST, None)
-        check(digest_of(str(real2))["digest"] == pre["digest"], "回滚后 real 等于 pre")
-        check(json.loads(journal2.read_text(encoding="utf-8"))["state"] == "rolled_back",
-              "回滚日志 rolled_back")
-        # Recovery from backed_up
-        real3 = root / "real3"
-        staging3 = root / "staging3"
-        backup3 = root / "backup3"
-        journal3 = root / "journal3.json"
-        shutil.copytree(source_real, real3)
-        shutil.copytree(source_staging, staging3)
-        os.rename(real3, backup3)
-        write_journal(str(journal3), {"state": "backed_up", "real": str(real3),
-                                      "staging": str(staging3), "backup": str(backup3)})
-        check(recover(str(journal3)) == 0 and digest_of(str(real3))["digest"] == pre["digest"],
-              "中断恢复 backed_up -> 原 legacy 完整")
+            globals()["preflight"] = original_preflight
         print("RESULT: {} PASS".format(passed))
     return 0
 
@@ -352,6 +439,7 @@ def main():
     parser.add_argument("--approval")
     parser.add_argument("--d-worksheet", default=DEFAULT_D_WORKSHEET)
     parser.add_argument("--confirm-switch", action="store_true")
+    parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--recover", action="store_true")
     parser.add_argument("--selftest", action="store_true")
     args = parser.parse_args()
@@ -363,6 +451,15 @@ def main():
             return selftest(args.real, args.staging)
         if args.recover:
             return recover(args.journal)
+        if args.preflight:
+            if not args.approval or not args.staging:
+                print("FAIL --preflight 需要 --approval --staging")
+                return 2
+            approval = load_approval(args.approval, args.d_worksheet)
+            pre, stage = preflight(args.real, args.staging, approval)
+            print("PREFLIGHT OK real={} staging={} pre={} stage={}".format(
+                args.real, args.staging, pre["digest"], stage["digest"]))
+            return 0
         if not args.confirm_switch or not args.approval or not args.staging:
             print("FAIL 真实切换需要 --confirm-switch --approval --staging")
             return 2

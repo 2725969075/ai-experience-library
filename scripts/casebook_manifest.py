@@ -3,7 +3,7 @@
 """casebook_manifest.py — deterministic casebook manifest (read-only).
 
 Usage:
-  python scripts/casebook_manifest.py --casebook <path>
+  python scripts/casebook_manifest.py --casebook <path> [--scope full|active|archive]
   python scripts/casebook_manifest.py --casebook <path> --output manifest.json
   python scripts/casebook_manifest.py --casebook <path> --compare baseline.json
 """
@@ -19,6 +19,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 SCHEMA = "ai-dev-gate-casebook-manifest-v1"
+SCOPES = ("full", "active", "archive")
 
 
 def file_sha256(path):
@@ -29,7 +30,26 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
-def build(root):
+def included(rel, scope):
+    """Return whether a relative path belongs to a manifest scope."""
+    if scope == "full":
+        return True
+    if scope == "archive":
+        return rel.startswith("archive/")
+    if scope == "active":
+        if rel in ("00_index.md", "Rules_Structure.md"):
+            return True
+        if rel.startswith("cases/"):
+            return not rel.startswith("cases/_drafts/")
+        if rel.startswith("playbooks/"):
+            return True
+        return False
+    raise ValueError("未知 manifest scope: {}".format(scope))
+
+
+def build(root, scope="full"):
+    if scope not in SCOPES:
+        raise ValueError("未知 manifest scope: {}".format(scope))
     root = os.path.abspath(os.path.expanduser(root))
     entries = []
     total = 0
@@ -38,6 +58,8 @@ def build(root):
         for name in sorted(filenames):
             path = os.path.join(dirpath, name)
             rel = os.path.relpath(path, root).replace(os.sep, "/")
+            if not included(rel, scope):
+                continue
             size = os.path.getsize(path)
             entries.append({"path": rel, "bytes": size, "sha256": file_sha256(path)})
             total += size
@@ -46,6 +68,7 @@ def build(root):
     ).hexdigest()
     return {
         "schema": SCHEMA,
+        "scope": scope,
         "casebook": root,
         "files": len(entries),
         "bytes": total,
@@ -56,6 +79,8 @@ def build(root):
 
 def compare(manifest, baseline):
     diffs = []
+    if baseline.get("scope") and manifest.get("scope") != baseline.get("scope"):
+        diffs.append("scope {} != {}".format(manifest.get("scope"), baseline.get("scope")))
     for key in ("files", "bytes", "digest"):
         if manifest.get(key) != baseline.get(key):
             diffs.append("{} {} != {}".format(key, manifest.get(key), baseline.get(key)))
@@ -77,6 +102,7 @@ def compare(manifest, baseline):
 def main():
     parser = argparse.ArgumentParser(description="casebook manifest (read-only)")
     parser.add_argument("--casebook", required=True)
+    parser.add_argument("--scope", choices=SCOPES, default="full")
     parser.add_argument("--output")
     parser.add_argument("--compare")
     parser.add_argument("--summary", action="store_true")
@@ -86,7 +112,7 @@ def main():
         print("FAIL 案例库目录不存在：" + root)
         return 2
     try:
-        manifest = build(root)
+        manifest = build(root, args.scope)
     except OSError as error:
         print("FAIL 读取失败：{}".format(error))
         return 1
@@ -101,18 +127,20 @@ def main():
         if diffs:
             print("DIFF " + "；".join(diffs))
             return 1
-        print("MATCH files={} bytes={} digest={}".format(
-            manifest["files"], manifest["bytes"], manifest["digest"]))
+        print("MATCH scope={} files={} bytes={} digest={}".format(
+            manifest["scope"], manifest["files"], manifest["bytes"], manifest["digest"]))
         return 0
     payload = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
     if args.output:
         with open(args.output, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(payload)
-        print("MANIFEST files={} bytes={} digest={} output={}".format(
-            manifest["files"], manifest["bytes"], manifest["digest"], args.output))
+        print("MANIFEST scope={} files={} bytes={} digest={} output={}".format(
+            manifest["scope"], manifest["files"], manifest["bytes"],
+            manifest["digest"], args.output))
     elif args.summary:
-        print("MANIFEST files={} bytes={} digest={}".format(
-            manifest["files"], manifest["bytes"], manifest["digest"]))
+        print("MANIFEST scope={} files={} bytes={} digest={}".format(
+            manifest["scope"], manifest["files"], manifest["bytes"],
+            manifest["digest"]))
     else:
         sys.stdout.write(payload)
     return 0

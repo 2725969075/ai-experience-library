@@ -10,6 +10,14 @@ Modes:
 Checks index/rows/links, case metadata/body, variants, related warnings,
 playbooks, protocol references and index rebuildability.  It does not verify
 that the experience content is true.
+
+legacy_redline exceptions are loaded from
+docs/design/phase5-redline-exceptions.json by default.  A long historical
+redline may only WARN when its ID, migration batch, origin, case-file hash and
+redline hash all match the ledger.  Missing or mismatched ledger entries are
+ERROR.  Pass --legacy-origin <real casebook> to verify A-class source files.
+The expected migration batch defaults to phase5-20261126-r1; pass
+--expected-batch to check a historical batch explicitly.
 """
 import glob
 import os
@@ -30,6 +38,7 @@ if hasattr(sys.stderr, "reconfigure"):
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
 EXTERNAL_IDS_FILE = os.path.join(REPO_ROOT, "assets", "external_case_ids.txt")
+EXCEPTIONS_FILE = os.path.join(REPO_ROOT, "docs", "design", "phase5-redline-exceptions.json")
 DEFAULT_PROTOCOLS = [
     os.path.join(REPO_ROOT, "references", "protocol-v3.4.md"),
     os.path.join(REPO_ROOT, "SKILL.md"),
@@ -62,7 +71,9 @@ def collect_cases(base):
     return c_cases, d_cases
 
 
-def check_cases(c_cases, d_cases, base, mode, errors, warnings):
+def check_cases(c_cases, d_cases, base, mode, errors, warnings,
+                exceptions=None, legacy_origin=None, ledger_error=None,
+                expected_batch=None):
     seen = {}
     all_cases = c_cases + d_cases
     for case in all_cases:
@@ -80,7 +91,10 @@ def check_cases(c_cases, d_cases, base, mode, errors, warnings):
             case_mode = "legacy"
         else:
             case_mode = "strict" if case.get("v2") else "legacy"
-        case_errors, case_warnings = model.validate_case(case, mode=case_mode, casebook=base)
+        case_errors, case_warnings = model.validate_case(
+            case, mode=case_mode, casebook=base, exceptions=exceptions,
+            legacy_origin=legacy_origin, enforce_exceptions=True,
+            ledger_error=ledger_error, expected_batch=expected_batch)
         errors.extend("{}: {}".format(cid, item) for item in case_errors)
         warnings.extend(case_warnings)
     ids = set(seen)
@@ -246,7 +260,8 @@ def check_protocol(casebook, c_cases, protocol_args, errors, warnings):
             warnings.append("协议引用: {} 个作者编号本地不存在（external_case_ids 放行）".format(len(allowed)))
 
 
-def run_checks(base, mode="auto", protocol_args=None, index_rebuild_check=False):
+def run_checks(base, mode="auto", protocol_args=None, index_rebuild_check=False,
+               exceptions_path=None, legacy_origin=None, expected_batch=None):
     errors = []
     warnings = []
     protocol_args = protocol_args or []
@@ -255,7 +270,32 @@ def run_checks(base, mode="auto", protocol_args=None, index_rebuild_check=False)
         return ["索引文件不存在: {}".format(index_file)], warnings, "missing"
     index = model.parse_index_text(model.read_text(index_file))
     c_cases, d_cases = collect_cases(base)
-    check_cases(c_cases, d_cases, base, mode, errors, warnings)
+    exceptions = None
+    ledger_error = None
+    pending = 0
+    effective_batch = expected_batch
+    if index.get("is_v2") or mode == "strict":
+        ledger_path = exceptions_path or EXCEPTIONS_FILE
+        ledger_data, _ = model.load_redline_exceptions_data(ledger_path)
+        if ledger_data and effective_batch is None:
+            effective_batch = ledger_data.get("migration_batch")
+        exceptions, ledger_error, pending = model.load_redline_exceptions(
+            ledger_path, expected_batch=effective_batch)
+    check_cases(c_cases, d_cases, base, mode, errors, warnings,
+                exceptions=exceptions, legacy_origin=legacy_origin,
+                ledger_error=ledger_error, expected_batch=effective_batch)
+    has_long_legacy = any(
+        case.get("v2")
+        and len((case.get("redline") or "").strip()) > 30
+        and str(case.get("legacy_redline") or "").lower() == "true"
+        for case in c_cases)
+    if has_long_legacy and exceptions is not None:
+        if pending:
+            warnings.append("WARN: 例外台账 {} 条待产品负责人批准".format(pending))
+        if not legacy_origin and any(
+                entry.get("class") == "A" for entry in exceptions.values()):
+            warnings.append(
+                "WARN: 未提供 --legacy-origin，A 类历史来源文件未逐一验证（台账哈希仍参与匹配）")
     if mode == "strict" and not index.get("is_v2"):
         errors.append("strict 模式要求 v2 索引")
     if mode == "legacy":
@@ -397,6 +437,9 @@ def parse_args(argv):
     protocols = []
     rebuild = False
     selftest_flag = False
+    exceptions_path = None
+    legacy_origin = None
+    expected_batch = model.CURRENT_MIGRATION_BATCH
     index = 0
     while index < len(argv):
         arg = argv[index]
@@ -409,6 +452,15 @@ def parse_args(argv):
         elif arg == "--protocol" and index + 1 < len(argv):
             index += 1
             protocols.append(argv[index])
+        elif arg == "--exceptions" and index + 1 < len(argv):
+            index += 1
+            exceptions_path = argv[index]
+        elif arg == "--legacy-origin" and index + 1 < len(argv):
+            index += 1
+            legacy_origin = argv[index]
+        elif arg == "--expected-batch" and index + 1 < len(argv):
+            index += 1
+            expected_batch = argv[index]
         elif arg == "--index-rebuild-check":
             rebuild = True
         elif arg == "--selftest":
@@ -421,11 +473,14 @@ def parse_args(argv):
         else:
             raise SystemExit("未知参数: " + arg)
         index += 1
-    return base, mode, protocols, rebuild, selftest_flag
+    return (base, mode, protocols, rebuild, selftest_flag, exceptions_path,
+            legacy_origin, expected_batch)
 
 
 def main(argv=None):
-    base, mode, protocols, rebuild, run_selftest = parse_args(list(argv or sys.argv[1:]))
+    (base, mode, protocols, rebuild, run_selftest,
+     exceptions_path, legacy_origin, expected_batch) = parse_args(
+        list(argv or sys.argv[1:]))
     if run_selftest:
         return selftest()
     if mode not in ("auto", "strict", "legacy"):
@@ -438,7 +493,9 @@ def main(argv=None):
     if not os.path.isdir(base):
         print("FAIL CASEBOOK 目录不存在: {}".format(base))
         return 1
-    errors, warnings, kind = run_checks(base, mode, protocols, rebuild)
+    errors, warnings, kind = run_checks(base, mode, protocols, rebuild,
+                                        exceptions_path, legacy_origin,
+                                        expected_batch)
     return print_result(base, mode, errors, warnings, kind)
 
 

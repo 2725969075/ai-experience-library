@@ -101,9 +101,10 @@ def main():
                       if n.startswith("C-") and n.endswith(".md")])
     print(f"已初始化 CASEBOOK: {target}")
     print(f"案例数 {case_count}；空库账目 0 = 0，X=0 / Y=0 / Z=0（新增案例后同步账目）")
-    print("新建案例: python scripts/manage_casebook.py create --casebook <库路径> "
-          "--source <正文.md> --origin execution_failure --dedup-checked")
-    print("校验: python scripts/check_casebook.py --casebook <库路径> --mode auto")
+    print("新建案例: 先运行 python scripts/sediment.py probe --casebook <测试库> "
+          "--query \"<经验摘要>\"，再用 sediment.py create/append；只有 ok=true 才算成功")
+    print("边界: 自动写入只限测试根下的独立 v2 库；真实库保持只读")
+    print("校验: python scripts/check_casebook.py --casebook <测试库> --mode auto")
     return 0
 
 

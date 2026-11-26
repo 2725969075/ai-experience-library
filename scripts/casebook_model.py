@@ -6,7 +6,9 @@ Parses and renders both the legacy (CASEBOOK v2-era) and the new v2 case
 format without rewriting historical bodies.  All functions are deterministic
 and file-system free unless a path is passed explicitly.
 """
+import glob
 import hashlib
+import json
 import os
 import re
 from datetime import datetime, timedelta
@@ -17,6 +19,12 @@ SOURCES = ("user_correction", "self_detected", "execution_failure",
            "successful_method", "task_retrospective", "knowledge_update")
 CONFIDENCES = ("low", "medium", "high")
 SCOPES = ("global", "project")
+
+REDLINE_EXCEPTION_SCHEMA = "ai-dev-gate-redline-exceptions-v1"
+REDLINE_EXCEPTION_SCHEMA_V2 = "ai-dev-gate-redline-exceptions-v2"
+REDLINE_EXCEPTION_SCHEMAS = (REDLINE_EXCEPTION_SCHEMA, REDLINE_EXCEPTION_SCHEMA_V2)
+CURRENT_MIGRATION_BATCH = "phase5-20261126-r1"
+SUPPORTED_MIGRATION_BATCHES = ("phase5-20261125", CURRENT_MIGRATION_BATCH)
 
 META_ORDER = (
     "schema", "id", "name", "scope", "project", "status", "confidence",
@@ -406,8 +414,240 @@ def append_variant(text, note, date_text=None):
     return "\n".join(lines).rstrip() + "\n"
 
 
+def read_text_raw(path):
+    with open(path, encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def sha256_text(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def file_no_meta_hash_text(case):
+    meta_start = case.get("meta_start")
+    meta_end = case.get("meta_end")
+    lines = case.get("text", "").splitlines(keepends=True)
+    if meta_start is None or meta_end is None:
+        return sha256_text(case.get("text", ""))
+    return sha256_text("".join(lines[:meta_start] + lines[meta_end:]))
+
+
+def sections_hash_text(case):
+    title_index = case.get("title_index")
+    meta_start = case.get("meta_start")
+    meta_end = case.get("meta_end")
+    lines = case.get("text", "").splitlines(keepends=True)
+    if title_index is None or meta_start is None or meta_end is None:
+        return sha256_text(case.get("text", ""))
+    return sha256_text("".join(lines[title_index + 1:meta_start] + lines[meta_end:]))
+
+
+def is_sha256(value):
+    return (isinstance(value, str) and len(value) == 64
+            and all(char in "0123456789abcdef" for char in value))
+
+
+_is_sha256 = is_sha256
+
+
+def approved_by_ok(value):
+    if not isinstance(value, str) or not value.strip():
+        return False
+    text = value.strip().lower()
+    if text in ("pending", "todo", "tbd", "null", "none", "placeholder"):
+        return False
+    return "pending" not in text
+
+
+def approved_at_ok(value):
+    if not isinstance(value, str) or not value.strip():
+        return False
+    return parse_time(value) is not None
+
+
+def load_redline_exceptions_data(path):
+    """Return (payload, error); payload keeps schema/batch/inheritance."""
+    if not path or not os.path.isfile(path):
+        return None, "例外台账不存在: {}".format(path)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError) as error:
+        return None, "例外台账不可读: {}".format(error)
+    if not isinstance(data, dict):
+        return None, "例外台账必须是 JSON 对象"
+    if data.get("schema") not in REDLINE_EXCEPTION_SCHEMAS:
+        return None, "例外台账 schema 非法: {}".format(data.get("schema"))
+    return data, None
+
+
+def load_redline_exceptions(path, expected_batch=None):
+    """Return (entries_by_id, error, pending_count)."""
+    data, error = load_redline_exceptions_data(path)
+    if error:
+        return None, error, 0
+    batch = data.get("migration_batch")
+    if batch not in SUPPORTED_MIGRATION_BATCHES:
+        return None, "不支持的迁移批次: {}".format(batch), 0
+    if expected_batch and batch != expected_batch:
+        return None, "例外台账批次 {} 与期望 {} 不一致".format(batch, expected_batch), 0
+    raw_entries = data.get("entries")
+    if not isinstance(raw_entries, list) or not raw_entries:
+        return None, "例外台账 entries 必须是非空列表", 0
+    required = ("id", "class", "migration_batch", "origin_type", "origin_id",
+                "origin_file_sha256", "origin_body_sha256", "case_file_sha256",
+                "redline_sha256", "approved_by", "approved_at", "reason")
+    entries = {}
+    pending = 0
+    for item in raw_entries:
+        if not isinstance(item, dict):
+            return None, "例外台账条目必须是对象", 0
+        missing = [key for key in required if key not in item]
+        if missing:
+            return None, "例外台账条目 {} 缺少字段: {}".format(
+                item.get("id"), ", ".join(missing)), 0
+        case_id = item.get("id")
+        if not isinstance(case_id, str) or not ID_RE.match(case_id):
+            return None, "例外台账 ID 非法: {}".format(case_id), 0
+        if case_id in entries:
+            return None, "例外台账 ID 重复: {}".format(case_id), 0
+        if item.get("migration_batch") != batch:
+            return None, "例外台账条目 {} 批次与顶层不一致".format(case_id), 0
+        klass = item.get("class")
+        if klass not in ("A", "B"):
+            return None, "例外台账条目 {} class 非法: {}".format(case_id, klass), 0
+        expected_type = "legacy_c" if klass == "A" else "d_draft"
+        if item.get("origin_type") != expected_type:
+            return None, "例外台账条目 {} origin_type 应为 {}".format(case_id, expected_type), 0
+        if not isinstance(item.get("origin_id"), str) or not item.get("origin_id").strip():
+            return None, "例外台账条目 {} origin_id 为空".format(case_id), 0
+        if klass == "A" and item.get("origin_id") != case_id:
+            return None, "A 类例外台账条目 {} origin_id 应为自身编号".format(case_id), 0
+        if klass == "B" and not re.match(r"^D-\d{3,}$", item.get("origin_id", "")):
+            return None, "B 类例外台账条目 {} origin_id 必须是 D- 编号".format(case_id), 0
+        for key in ("origin_file_sha256", "origin_body_sha256",
+                    "case_file_sha256", "redline_sha256"):
+            if not _is_sha256(item.get(key)):
+                return None, "例外台账条目 {} {} 不是 64 位小写 SHA-256".format(case_id, key), 0
+        if not isinstance(item.get("reason"), str) or not item.get("reason").strip():
+            return None, "例外台账条目 {} reason 为空".format(case_id), 0
+        if not approved_by_ok(item.get("approved_by")) or not approved_at_ok(item.get("approved_at")):
+            pending += 1
+        entries[case_id] = item
+    return entries, None, pending
+
+
+def validate_redline_exception(case, entry, staging=None, legacy_origin=None,
+                                expected_batch=None, require_approved=False):
+    errors = []
+    warnings = []
+    case_id = case.get("id")
+    expected_batch = expected_batch or CURRENT_MIGRATION_BATCH
+    if not isinstance(entry, dict):
+        return ["例外台账条目不是对象"], warnings
+    if entry.get("id") != case_id:
+        errors.append("例外台账 ID 不匹配: 案例={} 台账={}".format(case_id, entry.get("id")))
+    klass = entry.get("class")
+    if klass not in ("A", "B"):
+        errors.append("例外台账 class 非法: {}".format(klass))
+    if entry.get("migration_batch") != expected_batch:
+        errors.append("例外台账批次不可用于当前检查: {} != {}".format(
+            entry.get("migration_batch"), expected_batch))
+    expected_type = "legacy_c" if klass == "A" else "d_draft"
+    if entry.get("origin_type") != expected_type:
+        errors.append("例外台账 origin_type 不匹配: 期望 {} 实际 {}".format(
+            expected_type, entry.get("origin_type")))
+    origin_id = entry.get("origin_id")
+    if klass == "A" and origin_id != case_id:
+        errors.append("A 类例外台账 origin_id 应为 {}，实际 {}".format(case_id, origin_id))
+    if klass == "B" and not re.match(r"^D-\d{3,}$", str(origin_id or "")):
+        errors.append("B 类例外台账 origin_id 必须是 D- 编号: {}".format(origin_id))
+    path = case.get("path")
+    if not path or not os.path.isfile(path):
+        errors.append("案例文件不存在，无法校验台账: {}".format(path))
+    elif entry.get("case_file_sha256") != sha256_file(path):
+        errors.append("案例文件哈希与例外台账不匹配: {}".format(case_id))
+    redline = (case.get("redline") or "").strip()
+    if entry.get("redline_sha256") != sha256_text(redline):
+        errors.append("红线哈希与例外台账不匹配: {}".format(case_id))
+    if klass == "A" and legacy_origin:
+        origin_files = glob.glob(os.path.join(legacy_origin, "cases", case_id + "_*.md"))
+        if len(origin_files) != 1:
+            errors.append("A 类来源文件无法定位: {}（找到 {} 个）".format(
+                case_id, len(origin_files)))
+        else:
+            origin_path = origin_files[0]
+            if entry.get("origin_file_sha256") != sha256_file(origin_path):
+                errors.append("A 类来源文件哈希不匹配: {}".format(case_id))
+            origin_case = parse_case_text(read_text_raw(origin_path))
+            if entry.get("origin_body_sha256") != file_no_meta_hash_text(origin_case):
+                errors.append("A 类来源正文哈希不匹配: {}".format(case_id))
+    if klass == "B":
+        if not staging:
+            errors.append("B 类来源校验缺少 staging 上下文: {}".format(case_id))
+        else:
+            origin_files = glob.glob(os.path.join(
+                staging, "archive", "drafts", str(origin_id) + "_*.md"))
+            if len(origin_files) != 1:
+                errors.append("B 类来源 D 文件无法定位: {}（找到 {} 个）".format(
+                    origin_id, len(origin_files)))
+            else:
+                origin_path = origin_files[0]
+                if entry.get("origin_file_sha256") != sha256_file(origin_path):
+                    errors.append("B 类来源 D 文件哈希不匹配: {}".format(origin_id))
+                origin_case = parse_case_text(read_text_raw(origin_path))
+                if entry.get("origin_body_sha256") != sections_hash_text(origin_case):
+                    errors.append("B 类来源正文哈希不匹配: {}".format(origin_id))
+    if "approved_by" not in entry or "approved_at" not in entry:
+        errors.append("例外台账缺少 approved_by/approved_at 字段: {}".format(case_id))
+    approved_by = entry.get("approved_by")
+    approved_at = entry.get("approved_at")
+    if (approved_by is None) != (approved_at is None):
+        errors.append("例外台账审批字段不完整（approved_by/approved_at 必须同时为空或同时签署）: {}".format(
+            case_id))
+    if require_approved:
+        if "status" in entry and entry.get("status") != "approved":
+            errors.append("例外台账条目 {} 状态不是 approved: {}".format(
+                case_id, entry.get("status")))
+        if not approved_by_ok(approved_by):
+            errors.append("例外台账条目 {} 的 approved_by 缺失或仍是待审批占位".format(case_id))
+        if not approved_at_ok(approved_at):
+            errors.append("例外台账条目 {} 的 approved_at 缺失或格式非法".format(case_id))
+    elif approved_by_ok(approved_by) and not approved_at_ok(approved_at):
+        warnings.append("WARN: 例外台账条目 {} 的 approved_at 格式非法".format(case_id))
+    if entry.get("redline_length") is not None:
+        try:
+            recorded_length = int(entry.get("redline_length"))
+        except (TypeError, ValueError):
+            recorded_length = -1
+        if recorded_length != len(redline):
+            errors.append("例外台账条目 {} redline_length 不匹配: {} != {}".format(
+                case_id, entry.get("redline_length"), len(redline)))
+    if entry.get("inherited_case_file_sha256") is not None:
+        if entry.get("inherited_case_file_sha256") != entry.get("case_file_sha256"):
+            errors.append("例外台账条目 {} 继承了不同的案例文件哈希".format(case_id))
+    if entry.get("inherited_redline_sha256") is not None:
+        if entry.get("inherited_redline_sha256") != entry.get("redline_sha256"):
+            errors.append("例外台账条目 {} 继承了不同的红线哈希".format(case_id))
+    if "hash_unchanged" in entry and entry.get("hash_unchanged") is not True:
+        errors.append("例外台账条目 {} hash_unchanged 不为 true".format(case_id))
+    if "inherited_from" in entry and not str(entry.get("inherited_from") or "").strip():
+        errors.append("例外台账条目 {} inherited_from 为空".format(case_id))
+    return errors, warnings
+
+
 def validate_case(case, mode="auto", expected_id=None, expected_status=None,
-                  casebook=None):
+                  casebook=None, exceptions=None, legacy_origin=None,
+                  enforce_exceptions=False, ledger_error=None,
+                  expected_batch=None):
     errors = []
     warnings = []
     if mode == "strict" and not case.get("v2"):
@@ -474,8 +714,29 @@ def validate_case(case, mode="auto", expected_id=None, expected_status=None,
     redline_len = len(redline.strip())
     if case.get("v2") and redline_len > 30:
         if str(case.get("legacy_redline") or "").lower() == "true":
-            warnings.append("WARN: {} redline length={} (>30, legacy_redline)".format(
-                case.get("id"), redline_len))
+            if enforce_exceptions:
+                if ledger_error:
+                    errors.append("legacy_redline 例外台账不可用: " + ledger_error)
+                elif exceptions is None:
+                    errors.append("legacy_redline 缺少外部例外台账")
+                else:
+                    entry = exceptions.get(case.get("id"))
+                    if not entry:
+                        errors.append("legacy_redline 未绑定外部例外台账: {}".format(
+                            case.get("id")))
+                    else:
+                        exception_errors, exception_warnings = validate_redline_exception(
+                            case, entry, staging=casebook, legacy_origin=legacy_origin,
+                            expected_batch=expected_batch)
+                        errors.extend(exception_errors)
+                        warnings.extend(exception_warnings)
+                        if not exception_errors:
+                            warnings.append(
+                                "WARN: {} redline length={} (>30, legacy_redline, ledger matched)".format(
+                                    case.get("id"), redline_len))
+            else:
+                warnings.append("WARN: {} redline length={} (>30, legacy_redline)".format(
+                    case.get("id"), redline_len))
         else:
             errors.append("红线实际长度={}（要求≤30，去首尾空白后含空格标点）".format(redline_len))
     elif case.get("legacy") and redline_len > 30:

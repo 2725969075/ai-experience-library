@@ -42,9 +42,9 @@ DEFAULT_CONFIG = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "cloud.js
 SECTION_REMINDER = (
     "检测到完成宣称，但汇报缺少三节中的 {missing}。"
     "请先调用 ai-dev-gate 完成收尾：补真实命令、退出码和解析结果；"
-    "逐条过触发清单；新草稿用 manage_casebook.py create 计 1，后续命中用 hit 计次，"
-    "第 3 次自动转正，不足 3 次人工 promote/discard；未命中写“无新坑、不建草稿”；"
-    "汇报补齐「新坑/旧线/资产」三节并答三问；跑 check_casebook.py 核对账目。"
+    "值得记时先用 sediment.py probe 查重并读详情，再用 create/append 写入测试库；"
+    "不值得记写“本次无需沉淀”；真实库保持只读；"
+    "本 legacy 闸门仍要求补齐「新坑/旧线/资产」三节；跑 check_casebook.py 核对账目。"
 )
 CHOICE_REMINDER = (
     "本机尚未记录案例库云端备份选择：必须向使用者提供选项（不启用/GitHub/Gitee），"

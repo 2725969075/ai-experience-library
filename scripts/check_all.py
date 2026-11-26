@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """check_all.py — two-layer checker.
 
-  core         offline selftests + empty v2 seed; never touches a real casebook
+  core         offline selftests + empty v2 seed; never writes a real casebook
   integration  a specified casebook (default ~/.ai-casebook-test), trigger_hint,
                and an optional read-only installed-copy drift report
 
@@ -34,10 +34,13 @@ CORE_CHECKS = [
     ("skill scanner", [sys.executable, "scripts/check_skill.py", "--selftest"]),
     ("casebook checker", [sys.executable, "scripts/check_casebook.py", "--selftest"]),
     ("manage v2", [sys.executable, "scripts/manage_casebook.py", "--selftest"]),
+    ("redline exceptions", [sys.executable, "scripts/test_redline_rules.py"]),
+    ("approval gates", [sys.executable, "scripts/test_approval_gates.py"]),
     ("privacy filter", [sys.executable, "scripts/privacy_filter.py", "--selftest"]),
     ("sync memory", [sys.executable, "scripts/sync_memory.py", "--selftest"]),
     ("platform hooks", [sys.executable, "scripts/check_platform.py", "--selftest"]),
     ("search v2", [sys.executable, "scripts/search_memory.py", "--selftest"]),
+    ("experience quality P5", [sys.executable, "scripts/test_p5_quality.py"]),
     ("ascii migration", [sys.executable, "scripts/migrate_casebook_ascii.py", "--selftest"]),
     ("cloud casebook", [sys.executable, "scripts/cloud_casebook.py", "--selftest"]),
     ("empty v2 seed", [sys.executable, "scripts/check_casebook.py",

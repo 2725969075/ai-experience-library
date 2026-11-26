@@ -10,7 +10,7 @@ Commands:
   rebuild-index 从案例重建索引，可迁移旧历史链
   --selftest    临时库正反向自测
 
-Legacy C-/D- 在 Phase 1 只读：update/status 拒绝 legacy 案例，直到 Phase 5。
+Legacy C-/D- 在 v2.0 只读：update/status 拒绝 legacy 案例，不因 Phase 5 完成自动开放。
 所有写命令要求显式 --casebook，不触碰 ~/.ai-casebook，不调用云备份。
 """
 import argparse
@@ -354,6 +354,11 @@ def create_case(base, source, origin, scope, project, confidence, family,
         raise CasebookError("源正文标题已含编号；create 会分配新编号")
     if not parsed.get("name"):
         raise CasebookError("源正文缺少形状名")
+    if len((parsed.get("redline") or "").strip()) > 30:
+        raise CasebookError("新建案例红线必须≤30，实际 {} 字".format(
+            len((parsed.get("redline") or "").strip())))
+    if str(parsed.get("legacy_redline") or "").lower() == "true":
+        raise CasebookError("新建案例禁止设置 legacy_redline")
     ensure_no_duplicate_shape(base, parsed)
     if scope == "project" and not project:
         raise CasebookError("scope=project 时必须提供 --project")
@@ -395,7 +400,9 @@ def create_case(base, source, origin, scope, project, confidence, family,
     source_with_title = "\n".join(lines).rstrip() + "\n"
     new_text = model.insert_metadata(source_with_title, values)
     new_case = model.parse_case_text(new_text)
-    errors, warnings = model.validate_case(new_case, mode="strict", casebook=base)
+    errors, warnings = model.validate_case(
+        new_case, mode="strict", casebook=base, exceptions={},
+        enforce_exceptions=True, ledger_error="新建案例禁止 legacy_redline")
     for warning in warnings:
         print(warning)
     if errors:
@@ -423,7 +430,7 @@ def update_case(base, case_id, note, quiet=False):
     path = find_case(base, case_id)
     case = model.parse_case_file(str(path))
     if not case.get("v2"):
-        raise CasebookError("legacy C-/D- 在 Phase 1 拒绝 update；Phase 5 后开放")
+        raise CasebookError("legacy C-/D- 在 v2.0 拒绝 update；真实库保持只读")
     note = model.collapse(note)
     # 变体行本身会写入日期；note 里的前置日期去掉，避免出现双日期。
     note = re.sub(r"^\d{4}-\d{2}-\d{2}\s*[：:]\s*", "", note).strip()
@@ -478,7 +485,7 @@ def status_case(base, case_id, target, reason, confidence=None, quiet=False):
     path = find_case(base, case_id)
     case = model.parse_case_file(str(path))
     if not case.get("v2"):
-        raise CasebookError("legacy C-/D- 在 Phase 1 拒绝 status；Phase 5 后开放")
+        raise CasebookError("legacy C-/D- 在 v2.0 拒绝 status；真实库保持只读")
     if target not in model.STATUSES:
         raise CasebookError("目标状态非法：{}".format(target))
     if not reason.strip():

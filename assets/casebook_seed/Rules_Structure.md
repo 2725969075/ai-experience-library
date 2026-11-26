@@ -1,10 +1,10 @@
-# CASEBOOK v2 · 维护规则与结构条款（Phase 1）
+# CASEBOOK v2 · 维护规则与结构条款（ai-dev-gate v2.0.0）
 
-> 本文件规定 Phase 1 的案例、索引、状态与写入闸门。
-> 数据契约：`docs/design/phase1-data-contract.md`；验证/检索规则以其为准。
+> 本文件规定 v2 案例、索引、状态与写入闸门。
+> 数据契约以 Skill 包内 `SKILL.md`、`references/protocol-v3.4.md` 与实际脚本为准。
 >
-> Phase 1 不使用三次命中、不维护健康行 X/Y/Z、不把草稿排除在检索之外。
-> 新案例写入即 provisional 并进入索引；旧 C-/D- 在 Phase 1 只读。
+> 不使用三次命中、不维护健康行 X/Y/Z、不把草稿排除在检索之外。
+> 新案例写入即 provisional 并进入索引；真实库与旧 C-/D- 保持只读，自动写入只限测试根下的独立 v2 库。
 
 ---
 
@@ -16,7 +16,7 @@
 ├── Rules_Structure.md       ← 本文件
 ├── cases/
 │   ├── C-xxx_短名.md        ← 正式案例命名空间（新案例一律 C-）
-│   └── _drafts/             ← 旧草稿兼容区（Phase 1 不新建、不改写）
+│   └── _drafts/             ← 旧草稿兼容区（v2 不新建、不改写）
 ├── playbooks/               ← 操作知识层（可缺省）
 │   ├── 00_playbooks_index.md
 │   └── <项目名>/
@@ -95,7 +95,7 @@
 ```
 
 - 不再写健康行；旧健康行/对账历史移入 `archive/ledger-history.md`。
-- 旧 `D-005 ~ D-020` 不进入 Phase 1 索引；`D-001 ~ D-004` 的转正链保留。
+- 旧 `D-005 ~ D-020` 不进入 v2 索引；`D-001 ~ D-004` 的转正链保留。
 - 索引可从案例重建；`rebuild-index --check` 必须与案例一致。
 
 ---
@@ -103,7 +103,7 @@
 ## 四、编号与状态
 
 - `C-`：主案例命名空间；新案例从现有最大 C 编号 +1，永不复用。
-- `D-`：历史草稿命名空间；Phase 1 不新建；旧草稿只读。
+- `D-`：历史草稿命名空间；v2 不新建；旧草稿只读。
 - 状态迁移：
 
 ```text
@@ -115,7 +115,7 @@ archived    -> 终态
 
 - `verified` 要求 confidence 为 medium/high。
 - 状态迁移需要非空理由；不改变编号/正文。
-- legacy C-/D- 在 Phase 1 拒绝 update/status，Phase 5 后开放。
+- legacy C-/D- 拒绝 update/status；真实库保持只读。测试库写入不得绕过 `sediment.py` 的路径守卫和显式授权。
 
 ---
 
@@ -166,7 +166,7 @@ python scripts/check_casebook.py --casebook <path> --mode auto --index-rebuild-c
 
 ---
 
-## 八、Phase 1 边界
+## 八、v2.0 边界
 
 - 不改真实库 `~/.ai-casebook`；测试使用 `~/.ai-casebook-test`。
 - 不做 hook、云同步改造、平台适配器、旧草稿分类。

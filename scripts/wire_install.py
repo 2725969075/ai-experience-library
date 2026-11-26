@@ -57,7 +57,7 @@ BLOCK = BEGIN + """
 ## 开工查库（ai-dev-gate）
 
 1. 有 v2 索引时运行 `python scripts/search_memory.py --casebook <库路径> --query "<任务关键词>" --limit 5`：小索引返回精简 entries，大索引返回候选 ≤5；默认排除 superseded/archived。
-2. 真实 legacy 库在 Phase 5 迁移前按旧索引只读，不强行 rebuild；再查 `playbooks/00_playbooks_index.md`（若存在）。
+2. 真实库保持只读，不强行 rebuild；再查 `playbooks/00_playbooks_index.md`（若存在）。
 3. 命中后只打开候选详情（默认 ≤5 条）或手册，再定方案；方案写明命中编号/手册名，没命中写「已查，无匹配」。
 4. 调试中踩环境/工具坑，先回索引对形状再继续。
 
@@ -69,16 +69,16 @@ BLOCK = BEGIN + """
 
 1. 调用 Skill 补真实验证：目标操作真跑、退出码 0、解析出独立期望；关键闸门先种坏值见红；无法验证写「未验证」。
 2. 逐条过触发清单；命中项落到案例或手册。
-3. 同形状 v2 C- 用 `manage_casebook.py update --note` 追加证据；新形状用 `create --casebook <库路径> --source <正文> --origin <source枚举> --dedup-checked` 新建 C- provisional；旧 D-/legacy C- 在 Phase 5 前只读。
-4. 可信度/生命周期用 `status C-xxx --to verified/superseded/archived --reason`；不再使用三次命中。
+3. 值得记时先用 `sediment.py probe` 查重并读候选；同根因用 `append`，新根因用 `create`。自动写入只限测试根下的独立 v2 库，真实库与旧 D-/legacy C- 保持只读。
+4. 可信度/生命周期用显式授权的 `status`；不再使用三次命中、promote/discard 或健康行。
 5. 产出可复用操作知识时固化到 `playbooks/<项目名>/`，结论标【实测】/【推算】/【未决】。
-6. 运行 `python scripts/check_casebook.py --casebook <库路径> --mode auto`，退出码必须为 0；报告三节改为按用户/项目要求可选，不再强制。
-7. Phase 3：配置启用时本地写成功触发分离同步；本地写成功不等于同步成功，状态用 `sync_memory.py status` 查看；同步失败不回滚本地。
-8. Phase 4：真实遵循度记录在 Skill 仓库的 `docs/test/real-adherence-log.md`，每条样本附证据，`query=0`/`B=0` 不设改善目标、不做承诺，记录缺口不惩罚；不作门禁。
+6. 运行 `python scripts/check_casebook.py --casebook <测试库> --mode auto`，退出码必须为 0；报告三节按用户/项目要求可选，不再强制。
+7. 配置启用时本地写成功触发分离同步；本地写成功不等于同步成功，状态用 `sync_memory.py status` 查看；同步失败不回滚本地。
+8. P1/P2 Hook 的实际生效以新会话注入块和事件记录为准；配置存在不等于已触发。
 
-## 可选 hook（Phase 4 测试路径）
+## 可选 legacy hook
 
-`wire_install.py --with-prompt-hook`（触发卡）与 `--with-observe-hook`（非阻断会话结束观察）只触发、不改变语义；`--with-hooks` 是 legacy 阻断闸门，不进入 Phase 4 记忆触发路径。改 `settings.json` 必须使用者明确同意；真实库 hook 启用需产品负责人单独确认；测试只在临时项目/测试配置进行。hook 不能代替模型调用 Skill；没有 hook 时 SKILL-only 仍可工作。
+`wire_install.py --with-prompt-hook` 与 `--with-observe-hook` 是旧兼容路径；`--with-hooks` 是 legacy 阻断闸门。它们不会注册 2.0 的 P1 `recall_hook.py` 与 P2 `sediment_hook.py`。改 `settings.json` 必须使用者明确同意；完整接线见 Skill 包内 `AI_INSTALL_GUIDE.md`。
 """ + END
 
 

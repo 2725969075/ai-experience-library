@@ -1,7 +1,7 @@
 # 质量闸门启动词
 
 > 把下面整段粘贴到新会话开头，或并入项目 `AGENTS.md`。
-> 完整规则见 `references/protocol-v3.4.md`、`docs/design/phase2-reflection-contract.md`、`docs/design/phase3-sync-contract.md` 与 `docs/design/phase4-platform-contract.md`；案例入口见 `~/.ai-casebook/00_index.md`。
+> 完整规则见 `references/protocol-v3.4.md` 与 `AI_INSTALL_GUIDE.md`；案例入口见 `~/.ai-casebook/00_index.md`。真实库保持只读，P1/P2 默认测试库为 `~/.ai-casebook-test/default`。
 
 ```text
 本项目启用 ai-dev-gate。遵守以下验证与记忆约定。
@@ -17,7 +17,7 @@
 1. 优先运行 `python scripts/search_memory.py --casebook <库路径> --query "<关键词>" --limit 5`；小索引返回精简索引，大索引返回候选；默认排除 superseded/archived。
 2. 查 `~/.ai-casebook/playbooks/00_playbooks_index.md`（若存在）；命中案例或手册、候选详情（默认≤5条）读完再定方案。
 3. 方案写明命中编号/手册名；没有命中写“已查，无匹配”。
-4. 测试库或已迁移 v2 库使用 search_memory；真实库在 Phase 5 切换确认前仍是 legacy 索引，按旧索引只读，不强行 rebuild；staging 不等于已切换。
+4. 测试库或已迁移 v2 库使用 search_memory；真实库保持只读，不强行 rebuild；staging 不等于已切换，迁移为 v2 也不等于获得生产写入授权。
 
 【真实验证】
 5. 没真跑、没解析结果、没独立期望，不许说“验证通过”。
@@ -36,7 +36,7 @@
 14. 作用域：项目专属目录/脚本/命令 → --scope project --project <短名>；工具/语言/平台通用行为 → global；不确定先记 project。
 15. source：user_correction / self_detected / execution_failure / successful_method / task_retrospective / knowledge_update。新案例固定 provisional + low，A/B 不自动 verified、不调用 status。
 16. 草稿放系统临时目录 ai-dev-gate-drafts/；文件名只保留字母/数字/中文/点/下划线/连字符，其余替换为 -，截断 60 字符；标题不带编号；信号/事故/根因/红线必填；红线去首尾空白后 ≤30 字；*变体* 有首条证据。
-17. create 前必须查重，之后才加 --dedup-checked；成功输出必须包含 dedup-checked=yes 行。只用 manage_casebook.py create/update 写入；禁止直写 cases/、00_index.md、archive/，禁止手工编号或改元数据。真实库 Phase 5 前只读。
+17. create 前必须查重，之后才加 --dedup-checked；成功输出必须包含 dedup-checked=yes 行。优先用 sediment.py probe/create/append；禁止直写 cases/、00_index.md、archive/，禁止手工编号或改元数据。真实库只读，自动写入只限测试根下的独立 v2 库。
 
 【B：收尾反思】
 18. 实质任务以任何方式结束（成功、失败、放弃、中断）都执行三问：有新知识？旧知识要修正？形成稳定操作方法？仅任务未开始与纯问答不触发。
@@ -50,10 +50,10 @@
 - 远端是镜像不是备份：本地删除会反映到远端，不承诺保留已删除文件。
 - 同步内容含索引等非案例文件，全部过 privacy_filter；BLOCK 时本次同步整体中止、远端不变；凭据不入库、日志或状态。
 
-【平台触发与遵循度】
-- Hook 只触发：注入提示/记录事实，不判断经验价值、不写案例/索引/同步状态/配置、不阻断；SKILL 是唯一语义层；无 hook 时按 SKILL 执行。
-- 真实库 hook 启用需产品负责人明确确认；测试只在测试库/测试配置/临时设置。
-- 开发观察期的遵循度记录在 Skill 仓库 `docs/test/real-adherence-log.md`：每条样本附证据，query=0/B=0 不设改善目标、不做承诺，记录缺口不惩罚，不作门禁。
+【平台触发】
+- P1 recall_hook.py 在 UserPromptSubmit 只读检索并注入候选；P2 sediment_hook.py 在 Stop 提醒收尾反思，不自动写案例。
+- Hook 只触发，不判断经验价值；SKILL 是唯一语义层。无 hook 时按 SKILL 执行，坏输入 fail-open。
+- 真实库保持只读；测试只在测试库/测试配置/临时设置。实际生效以新会话注入块和事件记录为准，配置存在不等于已触发。
 
 【敏感信息】
 22. 永不写入密码/密钥/令牌/私钥、带凭据 URL、个人手机号/身份证/邮箱、含账户名的家目录路径、内部主机或客户数据。脚本 BLOCK 命中就删改草稿再重试；不得把原文贴进回复或报告；密钥类无豁免。
