@@ -1,4 +1,4 @@
-# ai-casebook
+# ai-experience-library
 
 AI 协作任务的防假修复、真实验证与事故记忆闸门，覆盖编码与非编码故障排查，例如 Word/DOCX 打不开、文件损坏、脚本或流程反复失败。
 
