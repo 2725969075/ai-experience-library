@@ -3,6 +3,8 @@
 ## v2.1.0 — 2026-11-27（更名版）
 
 - **Skill 更名 ai-dev-gate → ai-experience-library（AI Experience Library，中文名 AI 经验库）**：产品定位随 2.0 架构书转向经验记忆系统，「闸门（gate）」不再代表产品主体。同步更名的衍生命名：环境变量前缀 `AI_DEV_GATE_*` → `AI_EXP_LIB_*`；运行时状态目录 `~/.ai-dev-gate/` → `~/.ai-exp-lib/`（旧目录保留作备份）；AGENTS.md 注入块标记与 Hook 注入文案前缀同步更新；Gitee 仓库与 git remote 更名为 gitee.com/lucze/ai-experience-library。数据目录 `.ai-casebook/`（案例库）命名不变，与 Skill 名明确分层。历史案例正文、审计报告与历史 CHANGELOG 条目按事实照录不回改。
+- **发布元数据统一到 v2.1.0**：README、AI_INSTALL_GUIDE、CONTRIBUTING 中残留的「当前版本 v2.0.2 / 从 v2.0.2 Tag 安装」指示全部更新为 v2.1.0。此前照 README 指示从 `v2.0.2` Tag 安装会得到内部仍名为 ai-dev-gate 的旧版，且安装到 `~/.qoder/skills/ai-experience-library` 目录时 `check_skill.py` 的「name 与目录名一致」检查必红；`v2.1.0` Tag 发布后该不一致消除。
+- **分发包内容确认**：包不含 `docs/`（设计文档、迁移台账、测试报告均不随包分发）与 `scripts/__pycache__/`；`test_redline_rules.py`、`check_platform.py` 对台账与历史日志的引用保持「缺失即 SKIP」，`check_all` core 全绿。
 
 ## v2.0.2 — 2026-11-27（查询回退一致版）
 

@@ -1,6 +1,6 @@
 # 维护与贡献指南
 
-当前版本：v2.0.2（2026-11-27）。安装与发布 Tag 见 `AI_INSTALL_GUIDE.md`。
+当前版本：v2.1.0（2026-11-27）。安装与发布 Tag 见 `AI_INSTALL_GUIDE.md`。
 
 `ai-experience-library` 的核心资产是真实事故的形状和可复用操作知识，不是通用方法论。维护前先读：
 
