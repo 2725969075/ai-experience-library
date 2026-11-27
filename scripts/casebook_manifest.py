@@ -18,7 +18,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-SCHEMA = "ai-dev-gate-casebook-manifest-v1"
+SCHEMA = "ai-experience-library-casebook-manifest-v1"
 SCOPES = ("full", "active", "archive")
 
 

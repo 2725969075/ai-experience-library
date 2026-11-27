@@ -106,13 +106,13 @@ def main():
     with open(config_path, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(config, handle, ensure_ascii=False, indent=2)
     old_env = {key: os.environ.get(key) for key in (
-        "AI_DEV_GATE_USAGE_CONFIG", "AI_DEV_GATE_QUALITY_CONFIG", "AI_DEV_GATE_TEST_ROOT",
-        "AI_DEV_GATE_REAL_CASEBOOK", "AI_DEV_GATE_CASEBOOK")}
-    os.environ["AI_DEV_GATE_USAGE_CONFIG"] = config_path
-    os.environ["AI_DEV_GATE_QUALITY_CONFIG"] = os.path.join(base, "missing-quality.json")
-    os.environ["AI_DEV_GATE_TEST_ROOT"] = DEFAULT_TEST_ROOT
-    os.environ["AI_DEV_GATE_REAL_CASEBOOK"] = real
-    os.environ.pop("AI_DEV_GATE_CASEBOOK", None)
+        "AI_EXP_LIB_USAGE_CONFIG", "AI_EXP_LIB_QUALITY_CONFIG", "AI_EXP_LIB_TEST_ROOT",
+        "AI_EXP_LIB_REAL_CASEBOOK", "AI_EXP_LIB_CASEBOOK")}
+    os.environ["AI_EXP_LIB_USAGE_CONFIG"] = config_path
+    os.environ["AI_EXP_LIB_QUALITY_CONFIG"] = os.path.join(base, "missing-quality.json")
+    os.environ["AI_EXP_LIB_TEST_ROOT"] = DEFAULT_TEST_ROOT
+    os.environ["AI_EXP_LIB_REAL_CASEBOOK"] = real
+    os.environ.pop("AI_EXP_LIB_CASEBOOK", None)
     passed = 0
     results = []
 

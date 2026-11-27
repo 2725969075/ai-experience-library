@@ -1,4 +1,4 @@
-# CASEBOOK v2 · 维护规则与结构条款（ai-dev-gate v2.0.0）
+# CASEBOOK v2 · 维护规则与结构条款（ai-experience-library v2.0.0）
 
 > 本文件规定 v2 案例、索引、状态与写入闸门。
 > 数据契约以 Skill 包内 `SKILL.md`、`references/protocol-v3.4.md` 与实际脚本为准。

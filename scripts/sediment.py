@@ -9,8 +9,8 @@
 
 安全边界：
 - 只写 v2 索引的测试库；拒绝写真实库（recall.json、~/.ai-casebook 或
-  AI_DEV_GATE_REAL_CASEBOOK 指向的路径）。
-- 写入路径必须位于 AI_DEV_GATE_TEST_ROOT（默认 ~/.ai-casebook-test）之下。
+  AI_EXP_LIB_REAL_CASEBOOK 指向的路径）。
+- 写入路径必须位于 AI_EXP_LIB_TEST_ROOT（默认 ~/.ai-casebook-test）之下。
 - 不直接改 cases/ 或 00_index.md；写入与账目校验全部交给 manage_casebook。
 - 复验失败时按写入前快照回滚，并明确报告失败阶段与残留状态。
 - 不判断经验价值、不判断是否同根因；这两步由模型完成。
@@ -45,7 +45,7 @@ if HERE not in sys.path:
 
 CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 MANAGE_SCRIPT = os.path.join(HERE, "manage_casebook.py")
-RECALL_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "recall.json")
+RECALL_CONFIG_PATH = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "recall.json")
 DEFAULT_TEST_ROOT = os.path.join(os.path.expanduser("~"), ".ai-casebook-test")
 SNIPPET = 120
 
@@ -67,7 +67,7 @@ def _inside(path, root):
 
 def real_casebooks():
     paths = {norm("~/.ai-casebook")}
-    env = os.environ.get("AI_DEV_GATE_REAL_CASEBOOK")
+    env = os.environ.get("AI_EXP_LIB_REAL_CASEBOOK")
     if env:
         paths.add(norm(env))
     try:
@@ -83,7 +83,7 @@ def real_casebooks():
 
 
 def test_root():
-    return norm(os.environ.get("AI_DEV_GATE_TEST_ROOT") or DEFAULT_TEST_ROOT)
+    return norm(os.environ.get("AI_EXP_LIB_TEST_ROOT") or DEFAULT_TEST_ROOT)
 
 
 def assert_write_target(base):
@@ -401,7 +401,7 @@ def emit(data, fmt):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description="ai-dev-gate 收尾沉淀管线")
+    parser = argparse.ArgumentParser(description="ai-experience-library 收尾沉淀管线")
     parser.add_argument("--selftest", action="store_true")
     sub = parser.add_subparsers(dest="command")
 
@@ -494,8 +494,8 @@ def selftest():
         os.makedirs(root)
         book = os.path.join(root, "book")
         _write_book(book)
-        os.environ["AI_DEV_GATE_TEST_ROOT"] = root
-        os.environ["AI_DEV_GATE_REAL_CASEBOOK"] = os.path.join(temp, "real")
+        os.environ["AI_EXP_LIB_TEST_ROOT"] = root
+        os.environ["AI_EXP_LIB_REAL_CASEBOOK"] = os.path.join(temp, "real")
         draft = os.path.join(temp, "draft.md")
         _draft(draft, "读不存在字段的断言永远绿", "断言一直绿但问题仍发生")
 
@@ -552,13 +552,13 @@ def selftest():
         except SedimentError:
             check(True, "legacy 库被拒绝")
 
-        os.environ["AI_DEV_GATE_REAL_CASEBOOK"] = book
+        os.environ["AI_EXP_LIB_REAL_CASEBOOK"] = book
         try:
             assert_write_target(book)
             check(False, "真实库路径被拒绝")
         except SedimentError:
             check(True, "真实库路径被拒绝")
-        os.environ["AI_DEV_GATE_REAL_CASEBOOK"] = os.path.join(temp, "real")
+        os.environ["AI_EXP_LIB_REAL_CASEBOOK"] = os.path.join(temp, "real")
 
         draft2 = os.path.join(temp, "draft2.md")
         _draft(draft2, "校验挡在写盘之后", "校验报红但坏文件已存在")
@@ -582,8 +582,8 @@ def selftest():
         refused = create(book, bad_draft, "execution_failure", dedup_checked=True)
         check(not refused["ok"] and not refused.get("written"), "manage 拒绝时明确失败")
 
-    os.environ.pop("AI_DEV_GATE_TEST_ROOT", None)
-    os.environ.pop("AI_DEV_GATE_REAL_CASEBOOK", None)
+    os.environ.pop("AI_EXP_LIB_TEST_ROOT", None)
+    os.environ.pop("AI_EXP_LIB_REAL_CASEBOOK", None)
     if failures:
         print("\n{} 项失败".format(len(failures)))
         return 1

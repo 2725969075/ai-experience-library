@@ -32,8 +32,8 @@ DEFAULT_TEST_ROOT = os.path.join(os.path.expanduser("~"), ".ai-casebook-test")
 DEFAULT_REAL = os.path.join(os.path.dirname(os.path.dirname(HERE)), ".ai-casebook")
 P4_ROOT = os.path.join(DEFAULT_TEST_ROOT, "phase6-p4-20261126")
 ENV_KEYS = (
-    "AI_DEV_GATE_USAGE_CONFIG", "AI_DEV_GATE_QUALITY_CONFIG", "AI_DEV_GATE_TEST_ROOT",
-    "AI_DEV_GATE_REAL_CASEBOOK", "AI_DEV_GATE_CASEBOOK",
+    "AI_EXP_LIB_USAGE_CONFIG", "AI_EXP_LIB_QUALITY_CONFIG", "AI_EXP_LIB_TEST_ROOT",
+    "AI_EXP_LIB_REAL_CASEBOOK", "AI_EXP_LIB_CASEBOOK",
 )
 
 
@@ -92,12 +92,12 @@ def main():
         return None
 
     old_env = {key: os.environ.get(key) for key in ENV_KEYS}
-    os.environ["AI_DEV_GATE_TEST_ROOT"] = DEFAULT_TEST_ROOT
-    os.environ["AI_DEV_GATE_REAL_CASEBOOK"] = real
-    os.environ.pop("AI_DEV_GATE_CASEBOOK", None)
+    os.environ["AI_EXP_LIB_TEST_ROOT"] = DEFAULT_TEST_ROOT
+    os.environ["AI_EXP_LIB_REAL_CASEBOOK"] = real
+    os.environ.pop("AI_EXP_LIB_CASEBOOK", None)
 
     try:
-        with tempfile.TemporaryDirectory(prefix="ai-dev-gate-p4-production-") as prod_temp:
+        with tempfile.TemporaryDirectory(prefix="ai-experience-library-p4-production-") as prod_temp:
             logs = os.path.join(prod_temp, "feedback")
             config = {
                 "enabled": True,
@@ -112,8 +112,8 @@ def main():
             before_real = p3.tree_entries(real)
 
             missing_path = os.path.join(base, "missing-usage.json")
-            os.environ["AI_DEV_GATE_USAGE_CONFIG"] = missing_path
-            os.environ["AI_DEV_GATE_QUALITY_CONFIG"] = os.path.join(base, "missing-quality.json")
+            os.environ["AI_EXP_LIB_USAGE_CONFIG"] = missing_path
+            os.environ["AI_EXP_LIB_QUALITY_CONFIG"] = os.path.join(base, "missing-quality.json")
             missing_state = os.path.join(base, "state-missing")
             missing_payload = {"session_id": "p4-config-missing", "cwd": base,
                                "prompt": "帮我排查环境检测假阳性：探测显示成功但运行时不可用"}
@@ -129,7 +129,7 @@ def main():
             invalid_path = os.path.join(base, "invalid-usage.json")
             with open(invalid_path, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write("{not-json")
-            os.environ["AI_DEV_GATE_USAGE_CONFIG"] = invalid_path
+            os.environ["AI_EXP_LIB_USAGE_CONFIG"] = invalid_path
             invalid_state = os.path.join(base, "state-invalid")
             invalid_output = recall_hook.handle(
                 dict(missing_payload, session_id="p4-config-invalid"),
@@ -139,7 +139,7 @@ def main():
             check(any(item.get("error_code") == "config_invalid"
                       for item in invalid_events), "坏配置记录 config_invalid 诊断")
 
-            os.environ["AI_DEV_GATE_USAGE_CONFIG"] = config_path
+            os.environ["AI_EXP_LIB_USAGE_CONFIG"] = config_path
             config_before = open(config_path, "rb").read()
             usage.load_config()
             usage.load_config()
@@ -340,8 +340,8 @@ def main():
                                        stop_state, {"enabled": False, "casebook": ""}) is None,
                   "明确未读详情的记录不触发打扰")
 
-            os.environ["AI_DEV_GATE_USAGE_CONFIG"] = os.path.join(base, "corrupt-usage.json")
-            write_config(os.environ["AI_DEV_GATE_USAGE_CONFIG"], corrupt_config)
+            os.environ["AI_EXP_LIB_USAGE_CONFIG"] = os.path.join(base, "corrupt-usage.json")
+            write_config(os.environ["AI_EXP_LIB_USAGE_CONFIG"], corrupt_config)
             corrupt_stop_state = os.path.join(base, "state-corrupt-stop")
             check(sediment_hook.handle(stop_payload, corrupt_stop_state,
                                        {"enabled": False, "casebook": ""}) is None,

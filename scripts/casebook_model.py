@@ -20,8 +20,8 @@ SOURCES = ("user_correction", "self_detected", "execution_failure",
 CONFIDENCES = ("low", "medium", "high")
 SCOPES = ("global", "project")
 
-REDLINE_EXCEPTION_SCHEMA = "ai-dev-gate-redline-exceptions-v1"
-REDLINE_EXCEPTION_SCHEMA_V2 = "ai-dev-gate-redline-exceptions-v2"
+REDLINE_EXCEPTION_SCHEMA = "ai-experience-library-redline-exceptions-v1"
+REDLINE_EXCEPTION_SCHEMA_V2 = "ai-experience-library-redline-exceptions-v2"
 REDLINE_EXCEPTION_SCHEMAS = (REDLINE_EXCEPTION_SCHEMA, REDLINE_EXCEPTION_SCHEMA_V2)
 CURRENT_MIGRATION_BATCH = "phase5-20261126-r1"
 SUPPORTED_MIGRATION_BATCHES = ("phase5-20261125", CURRENT_MIGRATION_BATCH)

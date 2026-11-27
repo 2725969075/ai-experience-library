@@ -40,13 +40,13 @@ ROOT = os.path.dirname(HERE)
 CHECK_SCRIPT = os.path.join(HERE, "check_casebook.py")
 MANAGE_SCRIPT = os.path.join(HERE, "manage_casebook.py")
 DEFAULT_CASEBOOK = str(Path.home() / ".ai-casebook")
-DEFAULT_CONFIG = str(Path.home() / ".ai-dev-gate" / "cloud.json")
-MARKER_NAME = ".ai-dev-gate-backup.json"
-MARKER_FORMAT = "ai-dev-gate-casebook-v1"
-DEFAULT_BRANCH = "ai-dev-gate-casebook"
-_timeout_raw = os.environ.get("AI_DEV_GATE_GIT_TIMEOUT", "20")
+DEFAULT_CONFIG = str(Path.home() / "​.ai-exp-lib" / "cloud.json")
+MARKER_NAME = ".ai-experience-library-backup.json"
+MARKER_FORMAT = "ai-experience-library-casebook-v1"
+DEFAULT_BRANCH = "ai-experience-library-casebook"
+_timeout_raw = os.environ.get("AI_EXP_LIB_GIT_TIMEOUT", "20")
 if not _timeout_raw.isdigit() or int(_timeout_raw) < 1:
-    raise SystemExit("AI_DEV_GATE_GIT_TIMEOUT 必须是正整数秒数")
+    raise SystemExit("AI_EXP_LIB_GIT_TIMEOUT 必须是正整数秒数")
 GIT_TIMEOUT = int(_timeout_raw)
 EXCLUDED_DIRS = {".git", "__pycache__"}
 EXCLUDED_FILES = {".DS_Store", "Thumbs.db", "desktop.ini"}
@@ -243,7 +243,7 @@ def run_git(arguments, cwd=None, timeout=None, allowed=(0,)):
                     else {"start_new_session": True})
     # 输出写临时文件而不是管道：孙进程即使短暂存活也只能占文件句柄，
     # 不会让读取方等到它退出（管道 EOF 取决于最后一个写端关闭）。
-    with tempfile.TemporaryFile(prefix="ai-dev-gate-git-") as sink:
+    with tempfile.TemporaryFile(prefix="ai-experience-library-git-") as sink:
         try:
             process = subprocess.Popen(
                 [git_executable()] + list(arguments), cwd=cwd,
@@ -726,9 +726,9 @@ def commit_snapshot(worktree, branch):
     diff = run_git(["diff", "--cached", "--quiet"], cwd=str(worktree), allowed=(0, 1))
     if diff.returncode == 0:
         return None
-    message = "ai-dev-gate: backup " + utc_now()
+    message = "ai-experience-library: backup " + utc_now()
     run_git([
-        "-c", "user.name=ai-dev-gate", "-c", "user.email=ai-dev-gate@localhost",
+        "-c", "user.name=ai-experience-library", "-c", "user.email=ai-experience-library@localhost",
         "-c", "commit.gpgsign=false", "commit", "-m", message,
     ], cwd=str(worktree))
     return run_git(["rev-parse", "HEAD"], cwd=str(worktree)).stdout.strip()
@@ -1052,7 +1052,7 @@ def selftest():
         passed += 1
         print(f"PASS {label}")
 
-    with tempfile.TemporaryDirectory(prefix="ai-dev-gate-cloud-selftest-") as temp:
+    with tempfile.TemporaryDirectory(prefix="ai-experience-library-cloud-selftest-") as temp:
         root = Path(temp)
         check(
             validate_repo_url("https://github.com/example/book.git")["provider"] == "github"
@@ -1068,7 +1068,7 @@ def selftest():
 
         casebook = root / "book"
         remote = root / "remote.git"
-        branch = "ai-dev-gate-casebook"
+        branch = "ai-experience-library-casebook"
         init_temp_casebook(casebook)
         init_bare(remote)
         config_file = root / "state" / "cloud.json"
@@ -1405,15 +1405,15 @@ def selftest():
         probe_code = ("import sys; sys.path.insert(0, r'" + HERE + "'); "
                       "import cloud_casebook as c; print(c.GIT_TIMEOUT)")
         probe_env = os.environ.copy()
-        probe_env["AI_DEV_GATE_GIT_TIMEOUT"] = "3"
+        probe_env["AI_EXP_LIB_GIT_TIMEOUT"] = "3"
         override = subprocess.run([sys.executable, "-c", probe_code],
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding="utf-8", errors="replace",
                                   env=probe_env, timeout=30,
                                   creationflags=CREATE_NO_WINDOW)
         check(override.returncode == 0 and override.stdout.strip() == "3",
-              "git 超时可经 AI_DEV_GATE_GIT_TIMEOUT 调整")
-        probe_env["AI_DEV_GATE_GIT_TIMEOUT"] = "abc"
+              "git 超时可经 AI_EXP_LIB_GIT_TIMEOUT 调整")
+        probe_env["AI_EXP_LIB_GIT_TIMEOUT"] = "abc"
         invalid = subprocess.run([sys.executable, "-c", probe_code],
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  text=True, encoding="utf-8", errors="replace",
@@ -1427,7 +1427,7 @@ def selftest():
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description="ai-dev-gate 案例库云端快照备份")
+    parser = argparse.ArgumentParser(description="ai-experience-library 案例库云端快照备份")
     parser.add_argument("--selftest", action="store_true", help="使用临时裸仓库运行正反向自测")
 
     def add_base(subparser):

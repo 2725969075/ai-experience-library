@@ -1,6 +1,6 @@
 # 示例：假绿、白屏与测试库首案
 
-> 适用于 ai-dev-gate v2.0.0。案例格式、索引与写入以 `SKILL.md`、`references/protocol-v3.4.md` 和实际脚本为准。
+> 适用于 ai-experience-library v2.0.0。案例格式、索引与写入以 `SKILL.md`、`references/protocol-v3.4.md` 和实际脚本为准。
 > 示例不是标准答案。真实项目必须使用自己的证据；真实案例库保持只读，示例写入只发生在测试库。
 
 ## 示例一：报告说“已修复”，但缺“资产”

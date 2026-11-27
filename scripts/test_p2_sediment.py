@@ -69,10 +69,10 @@ def main():
     real = os.path.abspath(os.path.expanduser(args.real))
     os.makedirs(test_root, exist_ok=True)
 
-    os.environ["AI_DEV_GATE_TEST_ROOT"] = test_root
-    os.environ["AI_DEV_GATE_REAL_CASEBOOK"] = real
-    os.environ["AI_DEV_GATE_SEDIMENT_STATE"] = os.path.join(test_root, "_state")
-    os.environ["AI_DEV_GATE_SEDIMENT_CONFIG"] = os.path.join(test_root, "_missing.json")
+    os.environ["AI_EXP_LIB_TEST_ROOT"] = test_root
+    os.environ["AI_EXP_LIB_REAL_CASEBOOK"] = real
+    os.environ["AI_EXP_LIB_SEDIMENT_STATE"] = os.path.join(test_root, "_state")
+    os.environ["AI_EXP_LIB_SEDIMENT_CONFIG"] = os.path.join(test_root, "_missing.json")
 
     passed = 0
     failed = []

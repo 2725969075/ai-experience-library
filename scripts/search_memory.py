@@ -250,7 +250,7 @@ def search(casebook, query, scope="all", project=None, limit=5,
                 row.get("id"), row.get("path") or "(空路径)"))
     warnings = list(dict.fromkeys(warnings))
     return {
-        "schema": "ai-dev-gate-search-v1",
+        "schema": "ai-experience-library-search-v1",
         "casebook": os.path.abspath(casebook),
         "query": query,
         "mode": mode,
@@ -506,7 +506,7 @@ def selftest():
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description="ai-dev-gate Phase 1 索引检索")
+    parser = argparse.ArgumentParser(description="ai-experience-library Phase 1 索引检索")
     parser.add_argument("--casebook")
     parser.add_argument("--query")
     parser.add_argument("--scope", choices=("all", "global", "project"), default="all")

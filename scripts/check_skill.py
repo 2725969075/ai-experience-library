@@ -364,10 +364,10 @@ def selftest():
         else:
             raise AssertionError("发布副本 .git 未拒绝: " + badgit.stdout[-300:])
         shutil.rmtree(packaged_git)
-        twin = os.path.join(temp, "ai-dev-gate-backup")
+        twin = os.path.join(temp, "ai-experience-library-backup")
         os.makedirs(twin)
         with open(os.path.join(twin, "SKILL.md"), "w", encoding="utf-8") as handle:
-            handle.write("---\nname: ai-dev-gate\ndescription: backup copy\n---\n")
+            handle.write("---\nname: ai-experience-library\ndescription: backup copy\n---\n")
         twin_run = subprocess.run([sys.executable, os.path.abspath(__file__), copy],
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=create_no_window)
@@ -389,7 +389,7 @@ def selftest():
         backup = os.path.join(copy, "assets", "backup")
         os.makedirs(backup)
         with open(os.path.join(backup, "SKILL.md"), "w", encoding="utf-8") as handle:
-            handle.write("---\nname: ai-dev-gate\ndescription: backup copy\n---\n")
+            handle.write("---\nname: ai-experience-library\ndescription: backup copy\n---\n")
         nested_run = subprocess.run([sys.executable, os.path.abspath(__file__), copy],
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=create_no_window)

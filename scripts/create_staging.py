@@ -68,7 +68,7 @@ def load_authorization(path, batch):
     except (OSError, ValueError) as error:
         raise StagingError("授权文件不可读：{}".format(error))
     _require(isinstance(data, dict), "授权文件必须是对象")
-    _require(data.get("schema") == "ai-dev-gate-phase5-batch-approval-v1",
+    _require(data.get("schema") == "ai-experience-library-phase5-batch-approval-v1",
              "授权文件 schema 非法")
     _require(data.get("migration_batch") == batch,
              "授权批次不匹配：{} != {}".format(data.get("migration_batch"), batch))
@@ -200,7 +200,7 @@ def create(candidate, staging, authorization_path, batch, protocol=None,
     binding_path = staging + ".manifests.json"
     with open(binding_path, "w", encoding="utf-8", newline="\n") as handle:
         json.dump({
-            "schema": "ai-dev-gate-staging-manifests-v1",
+            "schema": "ai-experience-library-staging-manifests-v1",
             "migration_batch": batch,
             "candidate": candidate,
             "staging": staging,

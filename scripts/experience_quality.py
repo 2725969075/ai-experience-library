@@ -28,10 +28,10 @@ import casebook_model as model
 import privacy_filter as privacy
 import usage_feedback as usage
 
-SCHEMA = "ai-dev-gate-quality-v1"
-ASSESSMENT_SCHEMA = "ai-dev-gate-quality-assessment-v1"
-DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "quality.json")
-DEFAULT_PRODUCTION_STORE = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "quality")
+SCHEMA = "ai-experience-library-quality-v1"
+ASSESSMENT_SCHEMA = "ai-experience-library-quality-assessment-v1"
+DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "quality.json")
+DEFAULT_PRODUCTION_STORE = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "quality")
 DEFAULT_TEST_ROOT = os.path.join(os.path.expanduser("~"), ".ai-casebook-test")
 CONFIDENCE_LABELS = {
     "verified_effective": "已验证有效",
@@ -59,7 +59,7 @@ def now_iso():
 
 
 def load_config(path=None):
-    path = path or os.environ.get("AI_DEV_GATE_QUALITY_CONFIG") or DEFAULT_CONFIG_PATH
+    path = path or os.environ.get("AI_EXP_LIB_QUALITY_CONFIG") or DEFAULT_CONFIG_PATH
     if not os.path.isfile(path):
         return {}
     try:
@@ -74,15 +74,15 @@ def load_config(path=None):
 
 
 def load_usage_config(config):
-    path = (config.get("usage_config") or os.environ.get("AI_DEV_GATE_USAGE_CONFIG")
+    path = (config.get("usage_config") or os.environ.get("AI_EXP_LIB_USAGE_CONFIG")
             or usage.DEFAULT_CONFIG_PATH)
     return usage.load_config(path)
 
 
 def protected_paths(config, casebook=None):
     values = [os.path.join(os.path.expanduser("~"), ".ai-casebook"),
-              os.environ.get("AI_DEV_GATE_REAL_CASEBOOK"),
-              os.environ.get("AI_DEV_GATE_CASEBOOK"),
+              os.environ.get("AI_EXP_LIB_REAL_CASEBOOK"),
+              os.environ.get("AI_EXP_LIB_CASEBOOK"),
               config.get("real_casebook"), casebook]
     return [usage.norm(value) for value in values
             if isinstance(value, str) and value.strip()]
@@ -98,7 +98,7 @@ def resolve_store(config, casebook=None):
     if not isinstance(value, str) or not value.strip():
         raise QualityError("缺少 store_root", "store_root_missing")
     target = usage.norm(value)
-    test_root = usage.norm(os.environ.get("AI_DEV_GATE_TEST_ROOT")
+    test_root = usage.norm(os.environ.get("AI_EXP_LIB_TEST_ROOT")
                            or config.get("test_root") or DEFAULT_TEST_ROOT)
     for protected in protected_paths(config, casebook):
         if usage.inside(target, protected) or usage.inside(protected, target):
@@ -710,7 +710,7 @@ def assert_test_casebook_writable(context, config):
         raise QualityError("生产模式禁止改写案例库", "production_evaluation_only")
     if not context["index"].get("is_v2"):
         raise QualityError("P5 案例修正只接受 v2 测试库", "legacy_readonly")
-    test_root = usage.norm(os.environ.get("AI_DEV_GATE_TEST_ROOT")
+    test_root = usage.norm(os.environ.get("AI_EXP_LIB_TEST_ROOT")
                            or config.get("test_root") or DEFAULT_TEST_ROOT)
     if not usage.inside(context["casebook"], test_root):
         raise QualityError("案例库不在测试根内", "test_root_required")
@@ -900,7 +900,7 @@ def load_assessment(path):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description="ai-dev-gate P5 经验质量闭环")
+    parser = argparse.ArgumentParser(description="ai-experience-library P5 经验质量闭环")
     parser.add_argument("--config")
     sub = parser.add_subparsers(dest="command")
     for name in ("review", "observe", "show"):

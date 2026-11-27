@@ -7,14 +7,14 @@
 
 边界：
 - 真实案例库只读：只调用 search/parse，不写索引、案例、审批或配置。
-- 查询库解析顺序：显式配置（AI_DEV_GATE_CASEBOOK / recall.json 的 casebook）->
-  项目向上查找 .ai-casebook -> 测试根下 default 库（AI_DEV_GATE_TEST_ROOT，
-  默认 ~/.ai-casebook-test，与 P2 默认写入库一致）-> 真实库（AI_DEV_GATE_REAL_CASEBOOK
+- 查询库解析顺序：显式配置（AI_EXP_LIB_CASEBOOK / recall.json 的 casebook）->
+  项目向上查找 .ai-casebook -> 测试根下 default 库（AI_EXP_LIB_TEST_ROOT，
+  默认 ~/.ai-casebook-test，与 P2 默认写入库一致）-> 真实库（AI_EXP_LIB_REAL_CASEBOOK
   可覆盖，默认 ~/.ai-casebook）。查询库与 P2 写入库不一致时在注入卡提示。
 - 只提供候选与必要详情，不替模型判定适用性；不适用不得照搬。
 - 失败 fail-open：任何异常都 exit 0，不阻断用户任务，不重试。
 - 触发有边界：会话首轮必查；后续仅在新任务信号 + 冷却 + 上限内再查。
-- 触发状态与事件日志只写 ~/.ai-dev-gate/recall/，不保存 prompt 正文、查询词或本机路径。
+- 触发状态与事件日志只写 ~/.ai-exp-lib/recall/，不保存 prompt 正文、查询词或本机路径。
 
 用法：
   python scripts/recall_hook.py --selftest
@@ -44,10 +44,10 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-DEFAULT_STATE_DIR = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "recall")
-DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "recall.json")
+DEFAULT_STATE_DIR = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "recall")
+DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "recall.json")
 DEFAULT_TEST_ROOT = os.path.join(os.path.expanduser("~"), ".ai-casebook-test")
-DEFAULT_SEDIMENT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".ai-dev-gate",
+DEFAULT_SEDIMENT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib",
                                             "sediment.json")
 
 MIN_PROMPT_CHARS = 6
@@ -83,7 +83,7 @@ def now():
 
 
 def load_config(path=None):
-    path = path or os.environ.get("AI_DEV_GATE_RECALL_CONFIG") or DEFAULT_CONFIG_PATH
+    path = path or os.environ.get("AI_EXP_LIB_RECALL_CONFIG") or DEFAULT_CONFIG_PATH
     if not os.path.isfile(path):
         return {}
     try:
@@ -101,11 +101,11 @@ def _has_index(path):
 
 
 def test_root():
-    return os.environ.get("AI_DEV_GATE_TEST_ROOT") or DEFAULT_TEST_ROOT
+    return os.environ.get("AI_EXP_LIB_TEST_ROOT") or DEFAULT_TEST_ROOT
 
 
 def real_casebook_path():
-    return os.environ.get("AI_DEV_GATE_REAL_CASEBOOK") or os.path.join(
+    return os.environ.get("AI_EXP_LIB_REAL_CASEBOOK") or os.path.join(
         os.path.expanduser("~"), ".ai-casebook")
 
 
@@ -115,7 +115,7 @@ def resolve_casebook(cwd, config):
     顺序：显式配置 -> 项目向上 .ai-casebook -> 测试根 default 库 -> 真实库。
     显式配置存在但无效时返回 (None, None)：配置错误不静默回退到其他库。
     """
-    explicit = os.environ.get("AI_DEV_GATE_CASEBOOK") or config.get("casebook")
+    explicit = os.environ.get("AI_EXP_LIB_CASEBOOK") or config.get("casebook")
     if explicit:
         candidate = os.path.abspath(os.path.expanduser(str(explicit)))
         if _has_index(candidate):
@@ -141,10 +141,10 @@ def resolve_casebook(cwd, config):
 
 def sediment_casebook():
     """读取 P2 写入库配置（与 sediment_hook.resolve_casebook 同规则）；未配置返回 None。"""
-    explicit = os.environ.get("AI_DEV_GATE_SEDIMENT_CASEBOOK")
+    explicit = os.environ.get("AI_EXP_LIB_SEDIMENT_CASEBOOK")
     if isinstance(explicit, str) and explicit.strip():
         return os.path.normcase(os.path.abspath(os.path.expanduser(explicit)))
-    path = os.environ.get("AI_DEV_GATE_SEDIMENT_CONFIG") or DEFAULT_SEDIMENT_CONFIG_PATH
+    path = os.environ.get("AI_EXP_LIB_SEDIMENT_CONFIG") or DEFAULT_SEDIMENT_CONFIG_PATH
     try:
         with io.open(path, encoding="utf-8") as handle:
             data = json.load(handle)
@@ -306,7 +306,7 @@ def recall(casebook, query, top_n=DEFAULT_TOP_N):
 
 def render_context(casebook, query, enriched, feedback_script=None, notice=None):
     lines = [
-        "【ai-dev-gate 历史经验自动检索｜只读】库：{}".format(casebook),
+        "【ai-experience-library 历史经验自动检索｜只读】库：{}".format(casebook),
         "查询：{}".format(_snippet(query, 160)),
         "候选（仅索引命中，未判定适用性）：",
     ]
@@ -359,7 +359,7 @@ def log_event(state_dir, event, payload=None, **fields):
         with io.open(log_path, "a", encoding="utf-8", newline="\n") as handle:
             handle.write(line + "\n")
     except OSError as error:
-        sys.stderr.write("ai-dev-gate: recall_hook 日志写入失败（{}）\n".format(error))
+        sys.stderr.write("ai-experience-library: recall_hook 日志写入失败（{}）\n".format(error))
 
 
 def handle(payload, state_dir, config):
@@ -452,15 +452,15 @@ def main():
             raise ValueError("payload 不是对象")
     except (UnicodeDecodeError, ValueError) as error:
         sys.stderr.write(
-            "ai-dev-gate: recall_hook 输入不可用（{}），已放行（fail-open）\n".format(error))
+            "ai-experience-library: recall_hook 输入不可用（{}），已放行（fail-open）\n".format(error))
         return 0
-    state_dir = os.environ.get("AI_DEV_GATE_STATE_DIR") or DEFAULT_STATE_DIR
+    state_dir = os.environ.get("AI_EXP_LIB_STATE_DIR") or DEFAULT_STATE_DIR
     try:
         config = load_config()
         output = handle(payload, state_dir, config)
     except Exception as error:  # fail-open: never block the user's task
         log_event(state_dir, "error", payload, error=type(error).__name__)
-        sys.stderr.write("ai-dev-gate: recall_hook 跳过本次检索（{}），任务继续\n".format(error))
+        sys.stderr.write("ai-experience-library: recall_hook 跳过本次检索（{}），任务继续\n".format(error))
         return 0
     if output:
         sys.stdout.write(json.dumps(output, ensure_ascii=False) + "\n")
@@ -518,9 +518,9 @@ def selftest():
             failures.append(label)
 
     with tempfile.TemporaryDirectory(prefix="recall-hook-") as temp:
-        os.environ["AI_DEV_GATE_USAGE_CONFIG"] = os.path.join(temp, "missing-usage.json")
-        os.environ["AI_DEV_GATE_QUALITY_CONFIG"] = os.path.join(temp, "missing-quality.json")
-        os.environ["AI_DEV_GATE_SEDIMENT_CONFIG"] = os.path.join(temp, "missing-sediment.json")
+        os.environ["AI_EXP_LIB_USAGE_CONFIG"] = os.path.join(temp, "missing-usage.json")
+        os.environ["AI_EXP_LIB_QUALITY_CONFIG"] = os.path.join(temp, "missing-quality.json")
+        os.environ["AI_EXP_LIB_SEDIMENT_CONFIG"] = os.path.join(temp, "missing-sediment.json")
         book = os.path.join(temp, "book")
         state_dir = os.path.join(temp, "state")
         _write_book(book)
@@ -563,8 +563,8 @@ def selftest():
         check("\"event\": \"recall\"" in events and "C-001" in events, "日志记录命中编号")
         check("selftest-session" not in events, "日志不存原始 session_id")
 
-        env = dict(os.environ, AI_DEV_GATE_CASEBOOK=book, AI_DEV_GATE_STATE_DIR=state_dir,
-                   AI_DEV_GATE_RECALL_CONFIG=os.path.join(temp, "missing.json"))
+        env = dict(os.environ, AI_EXP_LIB_CASEBOOK=book, AI_EXP_LIB_STATE_DIR=state_dir,
+                   AI_EXP_LIB_RECALL_CONFIG=os.path.join(temp, "missing.json"))
         good = subprocess.run([sys.executable, os.path.abspath(__file__)],
                               input=json.dumps({"session_id": "pipe-1", "cwd": temp,
                                                 "prompt": "帮我审一下配置检查脚本，它读字段做判断，一直说全部正常"}),
@@ -582,7 +582,7 @@ def selftest():
                                                    "prompt": "帮我修复这个报错"}),
                                  capture_output=True, text=True, encoding="utf-8",
                                  errors="replace",
-                                 env=dict(env, AI_DEV_GATE_CASEBOOK=os.path.join(temp, "nope")),
+                                 env=dict(env, AI_EXP_LIB_CASEBOOK=os.path.join(temp, "nope")),
                                  creationflags=CREATE_NO_WINDOW)
         check(no_book.returncode == 0 and not no_book.stdout.strip(),
               "库不可用时不注入也不阻断")
@@ -602,14 +602,14 @@ def selftest():
         _write_book(test_book)
         cwd = os.path.join(resolve_root, "proj", "sub")
         saved_env = {name: os.environ.get(name)
-                     for name in ("AI_DEV_GATE_TEST_ROOT", "AI_DEV_GATE_REAL_CASEBOOK",
-                                  "AI_DEV_GATE_SEDIMENT_CONFIG", "AI_DEV_GATE_CASEBOOK")}
+                     for name in ("AI_EXP_LIB_TEST_ROOT", "AI_EXP_LIB_REAL_CASEBOOK",
+                                  "AI_EXP_LIB_SEDIMENT_CONFIG", "AI_EXP_LIB_CASEBOOK")}
         try:
-            for name in ("AI_DEV_GATE_TEST_ROOT", "AI_DEV_GATE_REAL_CASEBOOK",
-                         "AI_DEV_GATE_SEDIMENT_CONFIG", "AI_DEV_GATE_CASEBOOK"):
+            for name in ("AI_EXP_LIB_TEST_ROOT", "AI_EXP_LIB_REAL_CASEBOOK",
+                         "AI_EXP_LIB_SEDIMENT_CONFIG", "AI_EXP_LIB_CASEBOOK"):
                 os.environ.pop(name, None)
-            os.environ["AI_DEV_GATE_TEST_ROOT"] = test_book_dir
-            os.environ["AI_DEV_GATE_REAL_CASEBOOK"] = legacy_book
+            os.environ["AI_EXP_LIB_TEST_ROOT"] = test_book_dir
+            os.environ["AI_EXP_LIB_REAL_CASEBOOK"] = legacy_book
 
             casebook, source = resolve_casebook(cwd, {})
             check(source == "test-fallback" and casebook == test_book,
@@ -632,17 +632,17 @@ def selftest():
             sediment_cfg = os.path.join(temp, "sediment.json")
             with io.open(sediment_cfg, "w", encoding="utf-8") as fh:
                 fh.write(json.dumps({"casebook": test_book}, ensure_ascii=False))
-            os.environ["AI_DEV_GATE_SEDIMENT_CONFIG"] = sediment_cfg
+            os.environ["AI_EXP_LIB_SEDIMENT_CONFIG"] = sediment_cfg
             check(mismatch_notice(test_book, "test-fallback") is None, "查询=写入库时不提示")
             note = mismatch_notice(legacy_book, "explicit")
             check(note is not None and "不一致" in note, "查询库≠写入库时提示不一致")
             note = mismatch_notice(legacy_book, "legacy-fallback")
             check(note is not None and "真实库" in note, "回退真实库时提示新经验不在本库")
-            os.environ["AI_DEV_GATE_SEDIMENT_CASEBOOK"] = test_book
+            os.environ["AI_EXP_LIB_SEDIMENT_CASEBOOK"] = test_book
             note = mismatch_notice(legacy_book, "explicit")
             check(note is not None and "不一致" in note, "env 指定写入库同样参与比对")
-            os.environ.pop("AI_DEV_GATE_SEDIMENT_CASEBOOK", None)
-            os.environ["AI_DEV_GATE_SEDIMENT_CONFIG"] = os.path.join(temp, "missing-sediment.json")
+            os.environ.pop("AI_EXP_LIB_SEDIMENT_CASEBOOK", None)
+            os.environ["AI_EXP_LIB_SEDIMENT_CONFIG"] = os.path.join(temp, "missing-sediment.json")
             check(mismatch_notice(legacy_book, "explicit") is None, "无写入配置时不误报")
         finally:
             for name, value in saved_env.items():
@@ -650,7 +650,7 @@ def selftest():
                     os.environ.pop(name, None)
                 else:
                     os.environ[name] = value
-            os.environ["AI_DEV_GATE_SEDIMENT_CONFIG"] = os.path.join(temp, "missing-sediment.json")
+            os.environ["AI_EXP_LIB_SEDIMENT_CONFIG"] = os.path.join(temp, "missing-sediment.json")
     if failures:
         print("\n{} 项失败".format(len(failures)))
         return 1

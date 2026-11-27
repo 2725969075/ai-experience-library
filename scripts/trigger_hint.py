@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""trigger_hint.py — UserPromptSubmit hook：每轮注入 ai-dev-gate 触发卡。
+"""trigger_hint.py — UserPromptSubmit hook：每轮注入 ai-experience-library 触发卡。
 
 只注入上下文，不代替模型加载 Skill，也不阻断用户输入。
 - 默认每轮注入一行触发卡，不依赖关键词决定是否加载。
@@ -29,17 +29,17 @@ if hasattr(sys.stderr, "reconfigure"):
 CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_STATE_DIR = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "sessions")
+DEFAULT_STATE_DIR = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "sessions")
 STATE_TTL_HOURS = 24
 
 BASE_CARD = (
-    "【ai-dev-gate】命中调试超两轮/结论被推翻/完成或根因宣称/"
+    "【ai-experience-library】命中调试超两轮/结论被推翻/完成或根因宣称/"
     "文件损坏或产物不可用/复杂故障排查时，先加载 Skill"
     "（斜杠不是唯一入口），按 SKILL 的查库与 A/B 规则执行；"
     "纯问答与纯排版不触发。本 hook 只提醒，不替代模型判断。"
 )
 ESCALATED_CARD = (
-    "【ai-dev-gate 强制加载】本目录已记录 {n} 次失败/重试信号。"
+    "【ai-experience-library 强制加载】本目录已记录 {n} 次失败/重试信号。"
     "下一次修复前必须先加载 Skill，按 SKILL 的查库与 A/B 规则评估，"
     "再继续；不得无记录重复试错。本 hook 只提醒，不替代模型判断。"
 )
@@ -84,7 +84,7 @@ def bump_attempts(prompt, cwd, state_dir):
                        "updated_at": now.isoformat(timespec="seconds")},
                       handle, ensure_ascii=False)
     except OSError as exc:
-        sys.stderr.write(f"ai-dev-gate: trigger_hint 状态写入失败（{exc}），本轮仍注入基础卡\n")
+        sys.stderr.write(f"ai-experience-library: trigger_hint 状态写入失败（{exc}），本轮仍注入基础卡\n")
     return attempts
 
 
@@ -115,15 +115,15 @@ def selftest():
         payload = json.dumps({"prompt": "又失败了，还是打不开", "cwd": temp},
                              ensure_ascii=False).encode("utf-8")
         r = subprocess.run([sys.executable, os.path.abspath(__file__)], input=payload,
-                           capture_output=True, env=dict(os.environ, AI_DEV_GATE_STATE_DIR=temp),
+                           capture_output=True, env=dict(os.environ, AI_EXP_LIB_STATE_DIR=temp),
                            creationflags=CREATE_NO_WINDOW)
-        good = r.returncode == 0 and b"hookSpecificOutput" in r.stdout and b"ai-dev-gate" in r.stdout
+        good = r.returncode == 0 and b"hookSpecificOutput" in r.stdout and b"ai-experience-library" in r.stdout
         print(("PASS " if good else "FAIL ") + f"hook 模式输出 JSON (exit={r.returncode})")
         if not good:
             failed += 1
         bad = subprocess.run([sys.executable, os.path.abspath(__file__)], input=b"{not-json",
                              capture_output=True,
-                             env=dict(os.environ, AI_DEV_GATE_STATE_DIR=temp),
+                             env=dict(os.environ, AI_EXP_LIB_STATE_DIR=temp),
                              creationflags=CREATE_NO_WINDOW)
         good = bad.returncode == 0 and b"fail-open" in bad.stderr
         print(("PASS " if good else "FAIL ") + f"坏输入放行并留痕 (exit={bad.returncode})")
@@ -148,9 +148,9 @@ def main():
         if not isinstance(prompt, str) or not isinstance(cwd, str):
             raise ValueError("prompt/cwd 不是字符串")
     except (UnicodeDecodeError, ValueError) as exc:
-        sys.stderr.write(f"ai-dev-gate: trigger_hint 输入不可用（{exc}），已放行（fail-open）\n")
+        sys.stderr.write(f"ai-experience-library: trigger_hint 输入不可用（{exc}），已放行（fail-open）\n")
         return 0
-    state_dir = os.environ.get("AI_DEV_GATE_STATE_DIR") or DEFAULT_STATE_DIR
+    state_dir = os.environ.get("AI_EXP_LIB_STATE_DIR") or DEFAULT_STATE_DIR
     context = build_context(prompt, cwd, state_dir)
     output = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
                                      "additionalContext": context}}

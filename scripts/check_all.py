@@ -26,7 +26,7 @@ os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DEFAULT_TEST_CASEBOOK = os.path.join(os.path.expanduser("~"), ".ai-casebook-test")
-DEFAULT_INSTALLED = os.path.join(os.path.expanduser("~"), ".qoder", "skills", "ai-dev-gate")
+DEFAULT_INSTALLED = os.path.join(os.path.expanduser("~"), ".qoder", "skills", "ai-experience-library")
 CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 CORE_CHECKS = [
@@ -106,7 +106,7 @@ def integration_layer(casebook, installed, strict_installed, skip_installed, bas
 
 
 def main():
-    parser = argparse.ArgumentParser(description="ai-dev-gate Phase 1 checker")
+    parser = argparse.ArgumentParser(description="ai-experience-library Phase 1 checker")
     parser.add_argument("--integration", action="store_true",
                         help="also check a test casebook, trigger_hint and installed copy")
     parser.add_argument("--casebook", default=DEFAULT_TEST_CASEBOOK)

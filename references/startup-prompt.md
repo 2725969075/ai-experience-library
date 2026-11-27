@@ -4,10 +4,10 @@
 > 完整规则见 `references/protocol-v3.4.md` 与 `AI_INSTALL_GUIDE.md`；案例入口见 `~/.ai-casebook/00_index.md`。真实库保持只读，P1/P2 默认测试库为 `~/.ai-casebook-test/default`。
 
 ```text
-本项目启用 ai-dev-gate。遵守以下验证与记忆约定。
+本项目启用 ai-experience-library。遵守以下验证与记忆约定。
 
 【触发判定】
-- 斜杠命令不是唯一入口。命中以下任一条件，先调用 Skill ai-dev-gate，不得等用户提醒：
+- 斜杠命令不是唯一入口。命中以下任一条件，先调用 Skill ai-experience-library，不得等用户提醒：
   同一问题累计调试超过两轮；修复结论被测试推翻；用户报障且首判不成立；
   准备宣称已修复/验证通过/全绿/完成/找到根因/问题解决；文件损坏或产物不可用；任务匹配故障排查。
 - 纯问答、纯解释、纯排版润色不触发；任务中途出现故障或准备做完成宣称时立即升级为触发。
@@ -35,7 +35,7 @@
 13. 四道门：可复用（拿掉项目名/日期/文件名后还成立）、证据（真实输出/原话/可复现；猜测不写）、增量（完全重复不写；同类有新证据才 update）、安全（无敏感信息）。
 14. 作用域：项目专属目录/脚本/命令 → --scope project --project <短名>；工具/语言/平台通用行为 → global；不确定先记 project。
 15. source：user_correction / self_detected / execution_failure / successful_method / task_retrospective / knowledge_update。新案例固定 provisional + low，A/B 不自动 verified、不调用 status。
-16. 草稿放系统临时目录 ai-dev-gate-drafts/；文件名只保留字母/数字/中文/点/下划线/连字符，其余替换为 -，截断 60 字符；标题不带编号；信号/事故/根因/红线必填；红线去首尾空白后 ≤30 字；*变体* 有首条证据。
+16. 草稿放系统临时目录 ai-experience-library-drafts/；文件名只保留字母/数字/中文/点/下划线/连字符，其余替换为 -，截断 60 字符；标题不带编号；信号/事故/根因/红线必填；红线去首尾空白后 ≤30 字；*变体* 有首条证据。
 17. create 前必须查重，之后才加 --dedup-checked；成功输出必须包含 dedup-checked=yes 行。优先用 sediment.py probe/create/append；禁止直写 cases/、00_index.md、archive/，禁止手工编号或改元数据。真实库只读，自动写入只限测试根下的独立 v2 库。
 
 【B：收尾反思】

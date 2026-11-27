@@ -1,13 +1,13 @@
 ---
-name: ai-dev-gate
-description: AI 协作任务的防假修复、真实验证与事故记忆闸门，覆盖编码与非编码故障排查（如 Word/DOCX 打不开、文件损坏、脚本或流程反复失败）。命中以下任一条件，必须主动加载本 Skill 并按工作流执行，不得只提醒用户输入 /ai-dev-gate：接到新任务准备动手；同一问题调试进入第三轮；结论被推翻或首判不成立；准备宣称已修复、验证通过、测试全绿、完成、找到根因或问题解决；闸门全绿但产物可疑；需要沉淀案例或操作手册。纯问答、纯解释、纯排版润色不触发。通过机器可检验规则、开工查库、反向验证和收尾账目，阻止假绿与重复犯错。
-when_to_use: 命中任一加载条件（开工、调试第三轮、结论被推翻、完成/根因宣称、产物可疑、需沉淀）即主动加载；/ai-dev-gate 只是手动入口；纯问答与纯排版不触发。
-version: 2.0.1
+name: ai-experience-library
+description: AI 协作任务的防假修复、真实验证与事故记忆闸门，覆盖编码与非编码故障排查（如 Word/DOCX 打不开、文件损坏、脚本或流程反复失败）。命中以下任一条件，必须主动加载本 Skill 并按工作流执行，不得只提醒用户输入 /ai-experience-library：接到新任务准备动手；同一问题调试进入第三轮；结论被推翻或首判不成立；准备宣称已修复、验证通过、测试全绿、完成、找到根因或问题解决；闸门全绿但产物可疑；需要沉淀案例或操作手册。纯问答、纯解释、纯排版润色不触发。通过机器可检验规则、开工查库、反向验证和收尾账目，阻止假绿与重复犯错。
+when_to_use: 命中任一加载条件（开工、调试第三轮、结论被推翻、完成/根因宣称、产物可疑、需沉淀）即主动加载；/ai-experience-library 只是手动入口；纯问答与纯排版不触发。
+version: 2.1.0
 ---
 
-# AI 开发质量闸门
+# AI Experience Library（AI 经验库）
 
-> 版本：v2.0.2（2026-11-27）。完整安装与 P1/P2 Hook 接线见 `AI_INSTALL_GUIDE.md`。
+> 版本：v2.1.0（2026-11-27，由 ai-dev-gate 更名而来；行文简称「经验库 / exp-lib」）。完整安装与 P1/P2 Hook 接线见 `AI_INSTALL_GUIDE.md`。
 
 ## 唯一主线
 
@@ -23,10 +23,10 @@ version: 2.0.1
 
 本节定义「什么时候必须加载本 Skill」。入口有两条，完全等价：
 
-1. **显式入口**：用户输入 `/ai-dev-gate`。
+1. **显式入口**：用户输入 `/ai-experience-library`。
 2. **自动入口**：AI 识别到任务命中下列任一条件，主动加载本 Skill。
 
-斜杠命令不是唯一入口；命中条件时不得等待用户提醒或输入命令。命中后必须调用 Skill 工具加载，并在回复中写一行触发回执：`已触发 ai-dev-gate：条件=…`。只写「应该使用 Skill」或只提醒用户输入斜杠命令，都不算加载。
+斜杠命令不是唯一入口；命中条件时不得等待用户提醒或输入命令。命中后必须调用 Skill 工具加载，并在回复中写一行触发回执：`已触发 ai-experience-library：条件=…`。只写「应该使用 Skill」或只提醒用户输入斜杠命令，都不算加载。
 
 ### 加载触发（立即动作，按优先级）
 
@@ -182,7 +182,7 @@ source：用户纠正 `user_correction`；自我纠错 `self_detected`；执行�
 
 ### 草稿与写入
 
-- 草稿放系统临时目录 `ai-dev-gate-drafts/`，不放进案例库。
+- 草稿放系统临时目录 `ai-experience-library-drafts/`，不放进案例库。
 - 文件名：`<YYYYMMDD-HHMMSS>_<safe_name>.md`；`safe_name` 只保留字母/数字/中文/点/下划线/连字符，其余字符替换为 `-`，连续 `-` 合并，去首尾 `-`，截断 60 字符，空名用 `unnamed`。
 - 标题不带编号、正文不带元数据块；信号/事故/根因/红线必填，检查可省略，`*变体*` 必有首条证据。
 - 红线去首尾空白后完整长度 ≤30（含空格标点）；超长先删修饰词。
@@ -341,8 +341,8 @@ python scripts/check_platform.py --selftest
 
 - `scripts/recall_hook.py` 是用户级 `UserPromptSubmit` hook：会话首轮用用户任务描述调用 `search_memory`，注入 ≤3 条候选、信号摘要与详情路径；不注入完整案例库，不替模型判定适用性。
 - 触发边界：首轮必查；后续仅在有新任务信号、距上次超过冷却（默认 10 分钟）、未达单会话上限（默认 3 次）且 prompt 不同时再查；确认语与过短输入跳过。
-- 路径与开关：`~/.ai-dev-gate/recall.json`（`casebook`/`top_n`/`cooldown_minutes`/`max_per_session`/`enabled`）或 `AI_DEV_GATE_CASEBOOK`；未配置时从 cwd 向上查找 `.ai-casebook`，再回退测试根下 `default` 库（`AI_DEV_GATE_TEST_ROOT`，默认 `~/.ai-casebook-test`，与 P2 默认写入库一致），最后回退 `~/.ai-casebook`（真实库，只读）。查询库与 P2 写入库不一致时，注入卡会给出提示（有命中注入时可见）。
-- 只读与 fail-open：真实库只调用 search/parse；触发状态与事件日志只写 `~/.ai-dev-gate/recall/`；坏输入、库不可用、索引异常、无命中一律 exit 0，不阻断任务、不重试、不虚报命中。
+- 路径与开关：`~/.ai-exp-lib/recall.json`（`casebook`/`top_n`/`cooldown_minutes`/`max_per_session`/`enabled`）或 `AI_EXP_LIB_CASEBOOK`；未配置时从 cwd 向上查找 `.ai-casebook`，再回退测试根下 `default` 库（`AI_EXP_LIB_TEST_ROOT`，默认 `~/.ai-casebook-test`，与 P2 默认写入库一致），最后回退 `~/.ai-casebook`（真实库，只读）。查询库与 P2 写入库不一致时，注入卡会给出提示（有命中注入时可见）。
+- 只读与 fail-open：真实库只调用 search/parse；触发状态与事件日志只写 `~/.ai-exp-lib/recall/`；坏输入、库不可用、索引异常、无命中一律 exit 0，不阻断任务、不重试、不虚报命中。
 - P1 是真实设置中的只读例外，但是否启用仍按 `AI_INSTALL_GUIDE.md` 取得用户明确同意；legacy `stop_gate.py`/`trigger_hint.py`/`hook_observe.py` 不进入默认设置。
 - 验证口径：以会话 transcript 是否出现注入块、`events.jsonl` 是否有对应事件、模型是否读取候选详情并调整行动为准；脚本执行成功不等于模型已获得结果。
 
@@ -351,8 +351,8 @@ python scripts/check_platform.py --selftest
 - `scripts/sediment_hook.py` 是用户级 `Stop` hook：Agent 完成响应后判断是否到实质任务边界，用 `decision=block` 注入一次「收尾沉淀检查」提醒，让模型继续完成 B 三问。`stop_hook_active=true` 直接放行防循环；短回复、无任务信号、已含「本次无需沉淀/已写入」结论、冷却期内、超单会话上限均跳过。
 - 触发不等于写入：是否值得记、同根因还是新根因，仍由模型按「记忆行为（A/B）」与四道门判断；hook 不判断语义、不检索、不写库。
 - `scripts/sediment.py` 是确定性写入管线：`probe` 查重；`create` 包 `manage_casebook create`；`append` 包 `manage_casebook update`。写入后必须复验「文件存在可解析、索引行存在、检索能命中」，复验失败按写入前快照回滚并报告失败阶段；只有 JSON `ok=true` 才算写入成功。
-- 路径边界：`create/append` 只接受 v2 索引且位于 `AI_DEV_GATE_TEST_ROOT`（默认 `~/.ai-casebook-test`）之下的独立子库；拒绝真实库、legacy 库与测试根之外的路径。真实库继续只读，迁移为 v2 也不能绕过显式授权。
-- 开关与状态：`~/.ai-dev-gate/sediment.json`（`enabled`/`casebook`/`cooldown_minutes`/`max_per_session`/`min_reply_chars`）；`casebook` 为空时不触发。状态与事件日志只写 `~/.ai-dev-gate/sediment/`，不保存回复正文。
+- 路径边界：`create/append` 只接受 v2 索引且位于 `AI_EXP_LIB_TEST_ROOT`（默认 `~/.ai-casebook-test`）之下的独立子库；拒绝真实库、legacy 库与测试根之外的路径。真实库继续只读，迁移为 v2 也不能绕过显式授权。
+- 开关与状态：`~/.ai-exp-lib/sediment.json`（`enabled`/`casebook`/`cooldown_minutes`/`max_per_session`/`min_reply_chars`）；`casebook` 为空时不触发。状态与事件日志只写 `~/.ai-exp-lib/sediment/`，不保存回复正文。
 - 失败披露：写入失败、被拒绝或复验回滚时，必须在回复中一行写明原因与草稿路径；不得把口头总结当已沉淀，不得绕过脚本手改案例或索引。
 - 平台限制：Qoder 没有「任务语义已结束」事件，本 hook 用 `Stop` + 回复启发式判定边界，纯问答可能被提醒一次；这是触发层的近似，不宣称平台能识别任务语义。
 
@@ -362,9 +362,9 @@ python scripts/check_platform.py --selftest
 - `scripts/usage_feedback.py` 追加 JSONL：`case_id`、`casebook_key`、`session_id`、`retrieved`、`detail_read`、`applicability`、`adopted`、`action_changed`、`outcome`、`evidence`、`needs_review`、`finalized`、时间戳；未确认布尔字段为 `null`，结果未知为 `unknown`。
 - Hook 只确定记录 `retrieved`；模型负责声明读取、适用、采用与结果，脚本只校验字段一致性。`adopted=true` 必须先读详情且判定适用；有效/部分有效/无效必须同时有行动改变和短证据；不适用不得记采用。
 - 已采用但未验证时记 `unknown`，不得提前记 `effective`；`not_applicable` 是合法结果。`needs_review` 只标记待复核，本阶段不自动修改旧案例。
-- `~/.ai-dev-gate/usage.json` 控制自动反馈：`enabled`/`mode`/`log_root`/`allowed_production_roots`/`test_root`/`partition`/`project`/`device_key`/`max_per_session`；默认缺省即不自动写入，加载配置不覆盖原文件。
-- `mode=test` 保持 P3 边界：日志根必须位于测试根下的独立目录。`mode=production` 必须同时满足：位于用户目录下、与测试根不重叠、在 `allowed_production_roots` 显式允许列表中、与真实案例库不重叠；缺省允许根仅为 `~/.ai-dev-gate/usage`。
-- 生产配置示例：`{"enabled":true,"mode":"production","log_root":"~/.ai-dev-gate/usage","allowed_production_roots":["~/.ai-dev-gate/usage"]}`。生产反馈日志独立于真实案例库和 P2/P3 测试证据。
+- `~/.ai-exp-lib/usage.json` 控制自动反馈：`enabled`/`mode`/`log_root`/`allowed_production_roots`/`test_root`/`partition`/`project`/`device_key`/`max_per_session`；默认缺省即不自动写入，加载配置不覆盖原文件。
+- `mode=test` 保持 P3 边界：日志根必须位于测试根下的独立目录。`mode=production` 必须同时满足：位于用户目录下、与测试根不重叠、在 `allowed_production_roots` 显式允许列表中、与真实案例库不重叠；缺省允许根仅为 `~/.ai-exp-lib/usage`。
+- 生产配置示例：`{"enabled":true,"mode":"production","log_root":"~/.ai-exp-lib/usage","allowed_production_roots":["~/.ai-exp-lib/usage"]}`。生产反馈日志独立于真实案例库和 P2/P3 测试证据。
 - Global / Project / Device-local 使用不同日志分区；项目与设备只存哈希。项目案例不得落入 global；Device-local 缺少设备键时拒绝。证据 ≤240 字，敏感信息或绝对路径命中即拒绝。
 - P1 在命中时写 `retrieved` 并提示阶段边界；P2 Stop 只对已检索且未明确 `detail_read=false`、未 `finalized` 的记录提醒，未读者可记 `detail_read=false + unknown + finalized` 正常结案；轻量回复跳过，`stop_hook_active=true` 放行防循环。提醒不是语义判定，模型不得为满足提醒而强制采用经验。
 - 写入采用文件锁、失败回滚和写后读回复验；损坏、权限、磁盘或配置错误返回 `ok=false` 与 `error_code`，Hook fail-open 且保留诊断，不虚报成功。
@@ -378,8 +378,8 @@ python scripts/check_platform.py --selftest
 - `review` 输出案例、真实反馈和 `assessment_template`；`apply` 接受模型结构化评估。部分有效可补充条件、有效步骤、未解决问题和缺失检查；多次独立无效才可评估 `superseded`；矛盾保留双方原文，不能区分范围时写 `unresolved`。
 - 修正采用独立追加记录，保留关联反馈、前后版本、原因、条件、验证状态、时间和回滚入口；测试库状态迁移同步案例与索引，原始正文受保护哈希约束。
 - P1 召回同时注入 P5 可信度、适用条件和未决矛盾；P2 Stop 自动观察新反馈，并对需要语义评估的记录提醒一次。提醒不等于自动改写，模型不得为通过提醒强制采用或补充。
-- `~/.ai-dev-gate/quality.json` 控制 P5。生产配置必须 `mode=production`、`casebook_writes=false`，存储根在用户目录且显式允许；真实 Legacy 只保存独立评估，`application=evaluation_only` 表示修正安全待启用。
-- 测试修正只接受 `AI_DEV_GATE_TEST_ROOT` 下的 v2 库，存储与案例库分离；Global / Project / Device-local 使用独立证据分区。回滚只针对当前修正，历史记录不删除。
+- `~/.ai-exp-lib/quality.json` 控制 P5。生产配置必须 `mode=production`、`casebook_writes=false`，存储根在用户目录且显式允许；真实 Legacy 只保存独立评估，`application=evaluation_only` 表示修正安全待启用。
+- 测试修正只接受 `AI_EXP_LIB_TEST_ROOT` 下的 v2 库，存储与案例库分离；Global / Project / Device-local 使用独立证据分区。回滚只针对当前修正，历史记录不删除。
 
 ## 参考
 

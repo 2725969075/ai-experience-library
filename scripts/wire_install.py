@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""wire_install.py — 安装后一键接线（ai-dev-gate 触发通道）。
+"""wire_install.py — 安装后一键接线（ai-experience-library 触发通道）。
 
 skill 安装只注入名称+描述，平台不自动执行；本脚本把触发接成保证通道：
   1. 默认：向项目根 AGENTS.md 幂等写入「触发判定 + 开工查库 + 调试强制加载 + 收尾强制闸门」命令块（标记块，重复运行只更新块内）。
@@ -46,26 +46,26 @@ OBSERVE_TARGETS = {
     "Stop": ("hook_observe.py", OBSERVE_HOOK),
 }
 
-BEGIN = "<!-- ai-dev-gate:begin（wire_install.py 生成，勿手改块内；重跑脚本更新） -->"
-END = "<!-- ai-dev-gate:end -->"
+BEGIN = "<!-- ai-experience-library:begin（wire_install.py 生成，勿手改块内；重跑脚本更新） -->"
+END = "<!-- ai-experience-library:end -->"
 
 BLOCK = BEGIN + """
-## 触发判定（双入口，ai-dev-gate）
+## 触发判定（双入口，ai-experience-library）
 
-斜杠命令不是唯一入口。命中条件时必须主动调用 Skill `ai-dev-gate`，不得等待用户提醒。只写「应该使用 Skill」不算加载。
+斜杠命令不是唯一入口。命中条件时必须主动调用 Skill `ai-experience-library`，不得等待用户提醒。只写「应该使用 Skill」不算加载。
 
-## 开工查库（ai-dev-gate）
+## 开工查库（ai-experience-library）
 
 1. 有 v2 索引时运行 `python scripts/search_memory.py --casebook <库路径> --query "<任务关键词>" --limit 5`：小索引返回精简 entries，大索引返回候选 ≤5；默认排除 superseded/archived。
 2. 真实库保持只读，不强行 rebuild；再查 `playbooks/00_playbooks_index.md`（若存在）。
 3. 命中后只打开候选详情（默认 ≤5 条）或手册，再定方案；方案写明命中编号/手册名，没命中写「已查，无匹配」。
 4. 调试中踩环境/工具坑，先回索引对形状再继续。
 
-## 调试强制加载（ai-dev-gate）
+## 调试强制加载（ai-experience-library）
 
 同一问题累计调试超过两轮、修复结论被推翻、用户报障且首判不成立、或已给出诊断式结论但未验证时，在下一次修复前必须调用 Skill 并写触发回执；不得无记录重复试错。
 
-## 收尾（ai-dev-gate）
+## 收尾（ai-experience-library）
 
 1. 调用 Skill 补真实验证：目标操作真跑、退出码 0、解析出独立期望；关键闸门先种坏值见红；无法验证写「未验证」。
 2. 逐条过触发清单；命中项落到案例或手册。
@@ -160,7 +160,7 @@ def wire_hooks(scope, project_root, dry_run, events, targets=HOOK_TARGETS):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="ai-dev-gate 安装接线")
+    ap = argparse.ArgumentParser(description="ai-experience-library 安装接线")
     ap.add_argument("--project-root", default=os.getcwd())
     ap.add_argument("--with-hooks", action="store_true",
                     help="装 Stop hook（改 settings.json，须使用者明确同意）")

@@ -150,7 +150,7 @@ def build_fixture(root, extra_long=False, tamper=None):
                                "test", "无"),
             encoding="utf-8", newline="")
     ledger = {
-        "schema": "ai-dev-gate-redline-exceptions-v1",
+        "schema": "ai-experience-library-redline-exceptions-v1",
         "migration_batch": "phase5-20261125",
         "status": "approved",
         "entries": entries,

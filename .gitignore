@@ -44,7 +44,7 @@ scratch/
 /casebook/
 /casebooks/
 /data/casebook/
-/.ai-dev-gate/
+/.ai-exp-lib/
 
 # Personal logs and session data
 logs/

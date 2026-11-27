@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.1.0 — 2026-11-27（更名版）
+
+- **Skill 更名 ai-dev-gate → ai-experience-library（AI Experience Library，中文名 AI 经验库）**：产品定位随 2.0 架构书转向经验记忆系统，「闸门（gate）」不再代表产品主体。同步更名的衍生命名：环境变量前缀 `AI_DEV_GATE_*` → `AI_EXP_LIB_*`；运行时状态目录 `~/.ai-dev-gate/` → `~/.ai-exp-lib/`（旧目录保留作备份）；AGENTS.md 注入块标记与 Hook 注入文案前缀同步更新；Gitee 仓库与 git remote 更名为 gitee.com/lucze/ai-experience-library。数据目录 `.ai-casebook/`（案例库）命名不变，与 Skill 名明确分层。历史案例正文、审计报告与历史 CHANGELOG 条目按事实照录不回改。
+
 ## v2.0.2 — 2026-11-27（查询回退一致版）
 
 - **消除「写 A 查 B」配置陷阱**：`recall_hook.resolve_casebook` 无显式配置时的回退顺序由「项目向上 `.ai-casebook` → 真实库 `~/.ai-casebook`」改为「项目向上 `.ai-casebook` → 测试根下 `default` 库 → 真实库」。测试根与 sediment.py 同用 `AI_DEV_GATE_TEST_ROOT`（默认 `~/.ai-casebook-test`），真实库回退支持 `AI_DEV_GATE_REAL_CASEBOOK` 覆盖。默认回退目标与 P2 默认写入库一致，自动写入的经验开工会查到；显式配置无效仍返回无库，不静默回退。

@@ -7,7 +7,7 @@ H2 non-blocking session-end observer wiring/behavior
 H3 malformed hook input fails open
 H4 hook output has no semantic decisions; scripted writes stay unchanged
 H5 real settings / AGENTS.md untouched
-H6 real settings contains no ai-dev-gate hook
+H6 real settings contains no ai-experience-library hook
 Plus: structured adherence log schema and anti-beautification phrases.
 """
 import argparse
@@ -159,10 +159,10 @@ def selftest():
         hint = run([PY, HINT],
                    input_text=json.dumps({"prompt": "Word 文件打不开", "cwd": str(project1)},
                                          ensure_ascii=False),
-                   env=dict(os.environ, AI_DEV_GATE_STATE_DIR=str(root / "hint-state")))
+                   env=dict(os.environ, AI_EXP_LIB_STATE_DIR=str(root / "hint-state")))
         check(hint.returncode == 0 and "hookSpecificOutput" in hint.stdout,
               "H1 触发 hook 退出 0 且输出 JSON")
-        check("additionalContext" in hint.stdout and "ai-dev-gate" in hint.stdout,
+        check("additionalContext" in hint.stdout and "ai-experience-library" in hint.stdout,
               "H1 输出含触发上下文")
         check(not SEMANTIC_RE.search(hint.stdout), "H1 输出不含 C-编号/create/update 等语义指令")
         check(tree_digest(str(book1)) == book1_before and sha(str(config1)) == config1_before,
@@ -184,7 +184,7 @@ def selftest():
         observed = run([PY, OBSERVE],
                        input_text=json.dumps({"hook_event_name": "Stop", "cwd": str(project2)},
                                              ensure_ascii=False),
-                       env=dict(os.environ, AI_DEV_GATE_OBSERVE_LOG=str(observe_log)))
+                       env=dict(os.environ, AI_EXP_LIB_OBSERVE_LOG=str(observe_log)))
         check(observed.returncode == 0, "H2 observer 退出 0")
         check("block" not in observed.stdout.lower() and "decision" not in observed.stdout.lower(),
               "H2 observer 不输出阻断决定")
@@ -194,12 +194,12 @@ def selftest():
 
         # H3 malformed input fails open
         bad_hint = run([PY, HINT], input_text="{not-json",
-                        env=dict(os.environ, AI_DEV_GATE_STATE_DIR=str(root / "bad-state")))
+                        env=dict(os.environ, AI_EXP_LIB_STATE_DIR=str(root / "bad-state")))
         check(bad_hint.returncode == 0 and "fail-open" in bad_hint.stderr,
               "H3 trigger_hint 坏输入放行")
         bad_log = root / "bad-observe.log"
         bad_observe = run([PY, OBSERVE], input_text="{not-json",
-                           env=dict(os.environ, AI_DEV_GATE_OBSERVE_LOG=str(bad_log)))
+                           env=dict(os.environ, AI_EXP_LIB_OBSERVE_LOG=str(bad_log)))
         check(bad_observe.returncode == 0 and "fail-open" in bad_observe.stderr,
               "H3 hook_observe 坏输入放行")
         check(not bad_log.exists(), "H3 坏输入不写观察日志")
@@ -208,11 +208,11 @@ def selftest():
         escalated = run([PY, HINT],
                         input_text=json.dumps({"prompt": "还是不行，又失败", "cwd": str(root / "esc")},
                                               ensure_ascii=False),
-                        env=dict(os.environ, AI_DEV_GATE_STATE_DIR=str(root / "esc-state-1")))
+                        env=dict(os.environ, AI_EXP_LIB_STATE_DIR=str(root / "esc-state-1")))
         escalated_again = run([PY, HINT],
                               input_text=json.dumps({"prompt": "还是不行，打不开", "cwd": str(root / "esc")},
                                                     ensure_ascii=False),
-                              env=dict(os.environ, AI_DEV_GATE_STATE_DIR=str(root / "esc-state-1")))
+                              env=dict(os.environ, AI_EXP_LIB_STATE_DIR=str(root / "esc-state-1")))
         combined_hook_text = escalated.stdout + escalated_again.stdout + observed.stdout + observed.stderr
         check(not SEMANTIC_RE.search(combined_hook_text),
               "H4 hook 输出无语义决定文本")
@@ -224,14 +224,14 @@ def selftest():
         draft_b = root / "draft-b.md"
         write_draft(str(draft_a), "Hook对照形状")
         write_draft(str(draft_b), "Hook对照形状")
-        env_manage = dict(os.environ, AI_DEV_GATE_SYNC_DISABLE="1")
+        env_manage = dict(os.environ, AI_EXP_LIB_SYNC_DISABLE="1")
         created_a = run([PY, MANAGE, "create", "--casebook", str(book_a),
                          "--source", str(draft_a), "--origin", "execution_failure",
                          "--scope", "global", "--confidence", "low", "--dedup-checked"],
                         env=env_manage)
         run([PY, HINT], input_text=json.dumps({"prompt": "普通任务", "cwd": str(root / "coexist")},
                                               ensure_ascii=False),
-            env=dict(os.environ, AI_DEV_GATE_STATE_DIR=str(root / "coexist-state")))
+            env=dict(os.environ, AI_EXP_LIB_STATE_DIR=str(root / "coexist-state")))
         created_b = run([PY, MANAGE, "create", "--casebook", str(book_b),
                          "--source", str(draft_b), "--origin", "execution_failure",
                          "--scope", "global", "--confidence", "low", "--dedup-checked"],
@@ -248,7 +248,7 @@ def selftest():
         check(sha(REAL_AGENTS) == real_agents_before,
               "H5 真实 AGENTS.md 哈希不变")
 
-        # H6 real settings has no legacy ai-dev-gate hook
+        # H6 real settings has no legacy ai-experience-library hook
         # v2.0 起用户级可按安装指南合法接线 P1/P2（recall_hook/sediment_hook），不在此列；
         # 本项只拦未经授权写入的旧 legacy hook（trigger_hint/hook_observe/stop_gate）。
         real_commands = hook_commands(REAL_SETTINGS) if os.path.isfile(REAL_SETTINGS) else []

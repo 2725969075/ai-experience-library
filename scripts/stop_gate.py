@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""stop_gate.py — Stop 事件机械兜底（ai-dev-gate 第三层接线）。
+"""stop_gate.py — Stop 事件机械兜底（ai-experience-library 第三层接线）。
 
 由 settings.json 的 hooks.Stop 调用，stdin 收事件 JSON。
 最后一条助手消息含完成宣称（已修复/验证通过/全绿/修复完成/完成）却缺
@@ -11,7 +11,7 @@ stop_hook_active=true 时直接放行，防无限循环。
 只验骨架不验真伪；纯问答/无宣称的停止一律放行。
 宣称判定只看本轮自己的陈述：引用/代码块里的词不算宣称，引用里的讨论标记也不能豁免外部宣称。
 坏输入（非 JSON / 非对象事件）一律放行不阻塞主流程（fail-open），只在 stderr 留一行提示。
-选择记录读 ~/.ai-dev-gate/cloud.json（AI_DEV_GATE_CONFIG 环境变量可隔离自测）；
+选择记录读 ~/.ai-exp-lib/cloud.json（AI_EXP_LIB_CONFIG 环境变量可隔离自测）；
 choose local 或 setup 任一记录后，选择闸门不再拦截。
 自测：python scripts/stop_gate.py --selftest
 """
@@ -38,10 +38,10 @@ CLAIM_WORDS = ("已修复", "验证通过", "测试全绿", "全绿", "修复完
 DISCUSSION_MARKERS = ("只是解释", "只是讨论", "只是审查", "没有改动文件", "未改动文件",
                       "不修改文件", "没有修改文件", "本轮没有改动", "纯问答")
 SECTIONS = ("新坑", "旧线", "资产")
-DEFAULT_CONFIG = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "cloud.json")
+DEFAULT_CONFIG = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "cloud.json")
 SECTION_REMINDER = (
     "检测到完成宣称，但汇报缺少三节中的 {missing}。"
-    "请先调用 ai-dev-gate 完成收尾：补真实命令、退出码和解析结果；"
+    "请先调用 ai-experience-library 完成收尾：补真实命令、退出码和解析结果；"
     "值得记时先用 sediment.py probe 查重并读详情，再用 create/append 写入测试库；"
     "不值得记写“本次无需沉淀”；真实库保持只读；"
     "本 legacy 闸门仍要求补齐「新坑/旧线/资产」三节；跑 check_casebook.py 核对账目。"
@@ -54,7 +54,7 @@ CHOICE_REMINDER = (
 
 
 def choice_recorded():
-    path = os.environ.get("AI_DEV_GATE_CONFIG") or DEFAULT_CONFIG
+    path = os.environ.get("AI_EXP_LIB_CONFIG") or DEFAULT_CONFIG
     try:
         with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
@@ -135,7 +135,7 @@ def evaluate(payload, choice=None):
         parts.append(SECTION_REMINDER.format(missing="、".join(missing)))
     if not choice:
         parts.append(CHOICE_REMINDER)
-    return 2, "ai-dev-gate 收尾闸门拦截：" + " ".join(parts) + " 完成后再结束。"
+    return 2, "ai-experience-library 收尾闸门拦截：" + " ".join(parts) + " 完成后再结束。"
 
 
 def selftest():
@@ -207,7 +207,7 @@ def selftest_pipe():
         ]
         failed = 0
         for name, payload, config, want, needle in cases:
-            env = dict(env_base, AI_DEV_GATE_CONFIG=config)
+            env = dict(env_base, AI_EXP_LIB_CONFIG=config)
             r = subprocess.run([sys.executable, os.path.abspath(__file__)],
                                input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                                capture_output=True, env=env,
@@ -218,7 +218,7 @@ def selftest_pipe():
                 failed += 1
         r = subprocess.run([sys.executable, os.path.abspath(__file__)],
                            input=b"{not-json", capture_output=True,
-                           env=dict(env_base, AI_DEV_GATE_CONFIG=absent),
+                           env=dict(env_base, AI_EXP_LIB_CONFIG=absent),
                            creationflags=CREATE_NO_WINDOW)
         good = r.returncode == 0 and b"fail-open" in r.stderr
         print(("PASS " if good else "FAIL ") + f"管道·坏输入放行并留痕 (exit={r.returncode})")
@@ -232,7 +232,7 @@ def selftest_pipe():
 
 
 def note_fail_open(reason):
-    sys.stderr.write(f"ai-dev-gate: 事件输入不可用（{reason}），已放行（fail-open）\n")
+    sys.stderr.write(f"ai-experience-library: 事件输入不可用（{reason}），已放行（fail-open）\n")
 
 
 def main():

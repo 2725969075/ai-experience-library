@@ -24,7 +24,7 @@ os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
 import casebook_model as model
 import casebook_manifest as manifest
 
-CASE_ACCEPTANCE_SCHEMA = "ai-dev-gate-case-acceptance-v1"
+CASE_ACCEPTANCE_SCHEMA = "ai-experience-library-case-acceptance-v1"
 CASE_ACCEPTANCE_SCHEMA_VERSION = 2
 FORMAL_DECISIONS = ("PENDING", "ACCEPTED", "REJECTED", "DEFERRED")
 CONTENT_REVIEW_DECISIONS = ("PENDING", "ACCEPT", "REJECT", "DEFER")

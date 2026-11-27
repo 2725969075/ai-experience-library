@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ai-dev-gate 历史经验使用反馈：追加式记录与一致性校验。"""
+"""ai-experience-library 历史经验使用反馈：追加式记录与一致性校验。"""
 import argparse
 import contextlib
 import datetime
@@ -28,10 +28,10 @@ if HERE not in sys.path:
 import casebook_model as model
 import privacy_filter as privacy
 
-DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "usage.json")
+DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "usage.json")
 DEFAULT_TEST_ROOT = os.path.join(os.path.expanduser("~"), ".ai-casebook-test")
-DEFAULT_PRODUCTION_ROOT = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "usage")
-SCHEMA = "ai-dev-gate-usage-v1"
+DEFAULT_PRODUCTION_ROOT = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "usage")
+SCHEMA = "ai-experience-library-usage-v1"
 OUTCOMES = ("effective", "partially_effective", "ineffective", "not_applicable", "unknown")
 APPLICABILITY = ("applicable", "not_applicable", "unknown")
 PARTITIONS = ("global", "project", "device-local")
@@ -62,7 +62,7 @@ def inside(path, root):
 
 
 def load_config(path=None):
-    path = path or os.environ.get("AI_DEV_GATE_USAGE_CONFIG") or DEFAULT_CONFIG_PATH
+    path = path or os.environ.get("AI_EXP_LIB_USAGE_CONFIG") or DEFAULT_CONFIG_PATH
     if not os.path.isfile(path):
         return {}
     try:
@@ -78,8 +78,8 @@ def load_config(path=None):
 
 def protected_casebook_paths(config, casebook=None):
     values = [os.path.join(os.path.expanduser("~"), ".ai-casebook"),
-              os.environ.get("AI_DEV_GATE_REAL_CASEBOOK"),
-              os.environ.get("AI_DEV_GATE_CASEBOOK"),
+              os.environ.get("AI_EXP_LIB_REAL_CASEBOOK"),
+              os.environ.get("AI_EXP_LIB_CASEBOOK"),
               config.get("real_casebook"), casebook]
     return [norm(value) for value in values
             if isinstance(value, str) and value.strip()]
@@ -90,7 +90,7 @@ def assert_log_root(log_root, config=None, casebook=None):
     mode = config.get("mode", "test")
     if mode not in ("test", "production"):
         raise UsageError("mode 只能是 test 或 production", "config_invalid")
-    root = norm(os.environ.get("AI_DEV_GATE_TEST_ROOT") or config.get("test_root")
+    root = norm(os.environ.get("AI_EXP_LIB_TEST_ROOT") or config.get("test_root")
                 or DEFAULT_TEST_ROOT)
     value = log_root or config.get("log_root")
     if not isinstance(value, str) or not value.strip():
@@ -509,7 +509,7 @@ def show(log_root, session_id=None, config=None):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description="ai-dev-gate 历史经验使用反馈")
+    parser = argparse.ArgumentParser(description="ai-experience-library 历史经验使用反馈")
     sub = parser.add_subparsers(dest="command")
     record_p = sub.add_parser("record", help="追加一条使用反馈")
     record_p.add_argument("--casebook", required=True)

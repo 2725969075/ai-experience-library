@@ -11,7 +11,7 @@
 - 只对配置中显式指定的可写 v2 案例库生效；库为空、legacy 或真实库一律跳过。
 - stop_hook_active=true 直接放行，避免阻断循环。
 - 失败 fail-open：任何异常 exit 0，不阻断用户任务，不重试。
-- 状态与事件日志只写 ~/.ai-dev-gate/sediment/，不保存回复正文、查询词或本机路径。
+- 状态与事件日志只写 ~/.ai-exp-lib/sediment/，不保存回复正文、查询词或本机路径。
 - 触发有边界：实质任务信号 + 回复足够长 + 未含沉淀结论 + 冷却 + 会话上限。
 
 用法：
@@ -41,8 +41,8 @@ if HERE not in sys.path:
 
 CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
-DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "sediment.json")
-DEFAULT_STATE_DIR = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "sediment")
+DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "sediment.json")
+DEFAULT_STATE_DIR = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "sediment")
 
 DEFAULT_COOLDOWN_MINUTES = 20
 DEFAULT_MAX_PER_SESSION = 3
@@ -74,7 +74,7 @@ def now():
 
 
 def load_config(path=None):
-    path = path or os.environ.get("AI_DEV_GATE_SEDIMENT_CONFIG") or DEFAULT_CONFIG_PATH
+    path = path or os.environ.get("AI_EXP_LIB_SEDIMENT_CONFIG") or DEFAULT_CONFIG_PATH
     if not os.path.isfile(path):
         return {}
     try:
@@ -89,14 +89,14 @@ def load_config(path=None):
 
 def real_casebook_paths():
     paths = {os.path.abspath(os.path.join(os.path.expanduser("~"), ".ai-casebook"))}
-    explicit = os.environ.get("AI_DEV_GATE_REAL_CASEBOOK")
+    explicit = os.environ.get("AI_EXP_LIB_REAL_CASEBOOK")
     if explicit:
         paths.add(os.path.abspath(os.path.expanduser(explicit)))
     return paths
 
 
 def resolve_casebook(config):
-    explicit = os.environ.get("AI_DEV_GATE_SEDIMENT_CASEBOOK") or config.get("casebook")
+    explicit = os.environ.get("AI_EXP_LIB_SEDIMENT_CASEBOOK") or config.get("casebook")
     if not isinstance(explicit, str) or not explicit.strip():
         return None
     return os.path.abspath(os.path.expanduser(explicit.strip()))
@@ -210,7 +210,7 @@ def decide(payload, state_dir, config, casebook):
 
 def reminder_text(casebook):
     return (
-        "【ai-dev-gate 收尾沉淀检查｜自动触发】\n"
+        "【ai-experience-library 收尾沉淀检查｜自动触发】\n"
         "本轮已到任务结束点。请按 SKILL「B：收尾轻量反思」判断：本次是否出现值得长期保存的"
         "错误、根因或有效方法；是否有旧经验需要修正。\n"
         "- 值得记：先运行 \"{python}\" \"{script}\" probe --casebook \"{book}\" --query \"<经验摘要>\" 查重；"
@@ -243,7 +243,7 @@ def log_event(state_dir, event, payload=None, **fields):
                      encoding="utf-8", newline="\n") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
     except OSError as error:
-        sys.stderr.write("ai-dev-gate: sediment_hook 日志写入失败（{}）\n".format(error))
+        sys.stderr.write("ai-experience-library: sediment_hook 日志写入失败（{}）\n".format(error))
 
 
 def usage_reminder(payload, state_dir):
@@ -290,7 +290,7 @@ def usage_reminder(payload, state_dir):
         case_ids = "、".join(item["case_id"] for item in pending)
         log_event(state_dir, "usage_block", payload, case_ids=[item["case_id"] for item in pending])
         return (
-            "【ai-dev-gate 历史经验使用反馈｜自动触发】\n"
+            "【ai-experience-library 历史经验使用反馈｜自动触发】\n"
             "以下已检索但尚未结束反馈：{case_ids}。请逐条按事实补记，不得为了统计强制采用历史经验。\n"
             "- 完整读过详情：--detail-read true；仅命中或只读摘要不得记 true。\n"
             "- 未读详情：--detail-read false --outcome unknown --finalized；不得记采用或有效。\n"
@@ -356,7 +356,7 @@ def evolution_reminder(payload, state_dir):
         case_ids = "、".join(item["case_id"] for item in pending)
         log_event(state_dir, "quality_block", payload, case_ids=[item["case_id"] for item in pending])
         return (
-            "【ai-dev-gate 经验质量修正｜自动触发】\n"
+            "【ai-experience-library 经验质量修正｜自动触发】\n"
             "以下已结束反馈需要语义评估：{case_ids}。脚本已自动形成证据观察与可信度，"
             "但不得按反馈数量直接改写经验正文。\n"
             "- 逐条运行 \"{python}\" \"{script}\" review --casebook \"{book}\" --case-id <编号>，"
@@ -419,15 +419,15 @@ def main():
             raise ValueError("payload 不是对象")
     except (UnicodeDecodeError, ValueError) as error:
         sys.stderr.write(
-            "ai-dev-gate: sediment_hook 输入不可用（{}），已放行（fail-open）\n".format(error))
+            "ai-experience-library: sediment_hook 输入不可用（{}），已放行（fail-open）\n".format(error))
         return 0
-    state_dir = os.environ.get("AI_DEV_GATE_SEDIMENT_STATE") or DEFAULT_STATE_DIR
+    state_dir = os.environ.get("AI_EXP_LIB_SEDIMENT_STATE") or DEFAULT_STATE_DIR
     try:
         config = load_config()
         output = handle(payload, state_dir, config)
     except Exception as error:  # fail-open: never block the user's task
         log_event(state_dir, "error", payload, error=type(error).__name__)
-        sys.stderr.write("ai-dev-gate: sediment_hook 跳过本次沉淀检查（{}），任务继续\n".format(error))
+        sys.stderr.write("ai-experience-library: sediment_hook 跳过本次沉淀检查（{}），任务继续\n".format(error))
         return 0
     if output:
         sys.stdout.write(json.dumps(output, ensure_ascii=False) + "\n")
@@ -482,8 +482,8 @@ def selftest():
         "并复验缺字段与空值两种情况都返回非零退出码。测试通过。"
     )
     with tempfile.TemporaryDirectory(prefix="sediment-hook-") as temp:
-        os.environ["AI_DEV_GATE_USAGE_CONFIG"] = os.path.join(temp, "missing-usage.json")
-        os.environ["AI_DEV_GATE_QUALITY_CONFIG"] = os.path.join(temp, "missing-quality.json")
+        os.environ["AI_EXP_LIB_USAGE_CONFIG"] = os.path.join(temp, "missing-usage.json")
+        os.environ["AI_EXP_LIB_QUALITY_CONFIG"] = os.path.join(temp, "missing-quality.json")
         book = os.path.join(temp, "book")
         legacy = os.path.join(temp, "legacy")
         state_dir = os.path.join(temp, "state")
@@ -526,9 +526,9 @@ def selftest():
         check(not should and reason == "casebook_legacy", "legacy 库不触发")
         should, reason, _ = decide(payload(), state_dir, config, os.path.join(temp, "nope"))
         check(not should and reason == "casebook_missing", "缺失库不触发")
-        os.environ["AI_DEV_GATE_REAL_CASEBOOK"] = book
+        os.environ["AI_EXP_LIB_REAL_CASEBOOK"] = book
         should, reason, _ = decide(payload(), state_dir, config, book)
-        os.environ.pop("AI_DEV_GATE_REAL_CASEBOOK", None)
+        os.environ.pop("AI_EXP_LIB_REAL_CASEBOOK", None)
         check(not should and reason == "refuse_real_casebook", "拒绝把真实库当写入目标")
 
         capped = dict(config, max_per_session=1, cooldown_minutes=0)
@@ -552,9 +552,9 @@ def selftest():
         check("\"event\": \"block\"" in log_text and "selftest-session" not in log_text,
               "事件日志记录判定且不存原始会话号")
 
-        env = dict(os.environ, AI_DEV_GATE_SEDIMENT_CASEBOOK=book,
-                   AI_DEV_GATE_SEDIMENT_STATE=os.path.join(temp, "state-pipe"),
-                   AI_DEV_GATE_SEDIMENT_CONFIG=os.path.join(temp, "missing.json"))
+        env = dict(os.environ, AI_EXP_LIB_SEDIMENT_CASEBOOK=book,
+                   AI_EXP_LIB_SEDIMENT_STATE=os.path.join(temp, "state-pipe"),
+                   AI_EXP_LIB_SEDIMENT_CONFIG=os.path.join(temp, "missing.json"))
         good = subprocess.run([sys.executable, os.path.abspath(__file__)],
                               input=json.dumps(payload(sid="pipe-1", reply=substantive * 2)),
                               capture_output=True, text=True, encoding="utf-8",

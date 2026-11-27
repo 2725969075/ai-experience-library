@@ -248,7 +248,7 @@ def plan_c(source, migration_time, output):
             "rationale": "保守默认：provisional/low/global/task_retrospective；产品负责人抽查后可调整。",
         })
     payload = {
-        "schema": "ai-dev-gate-phase5-c-decisions-v1",
+        "schema": "ai-experience-library-phase5-c-decisions-v1",
         "source_casebook": source,
         "migration_time": migration_time,
         "c_cases": decisions,
@@ -500,7 +500,7 @@ def apply_migration(source, target, c_decisions, d_decisions, migration_time, ar
     if manifest.returncode != 0:
         raise MigrationError("staging manifest 失败")
     body = {
-        "schema": "ai-dev-gate-phase5-body-hashes-v1",
+        "schema": "ai-experience-library-phase5-body-hashes-v1",
         "migration_time": migration_time,
         "c_cases": c_records,
         "d_cases": d_records,

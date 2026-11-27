@@ -32,8 +32,8 @@ DEFAULT_TEST_ROOT = os.path.join(os.path.expanduser("~"), ".ai-casebook-test")
 DEFAULT_REAL = os.path.join(os.path.dirname(os.path.dirname(HERE)), ".ai-casebook")
 P5_ROOT = os.path.join(DEFAULT_TEST_ROOT, "phase6-p5-20261126")
 ENV_KEYS = (
-    "AI_DEV_GATE_USAGE_CONFIG", "AI_DEV_GATE_QUALITY_CONFIG",
-    "AI_DEV_GATE_TEST_ROOT", "AI_DEV_GATE_REAL_CASEBOOK", "AI_DEV_GATE_CASEBOOK",
+    "AI_EXP_LIB_USAGE_CONFIG", "AI_EXP_LIB_QUALITY_CONFIG",
+    "AI_EXP_LIB_TEST_ROOT", "AI_EXP_LIB_REAL_CASEBOOK", "AI_EXP_LIB_CASEBOOK",
 )
 
 
@@ -167,11 +167,11 @@ def main():
         return datetime.datetime.now().strftime("%Y%m%d%H%M%S%f")
 
     old_env = {key: os.environ.get(key) for key in ENV_KEYS}
-    os.environ["AI_DEV_GATE_USAGE_CONFIG"] = usage_path
-    os.environ["AI_DEV_GATE_QUALITY_CONFIG"] = quality_path
-    os.environ["AI_DEV_GATE_TEST_ROOT"] = DEFAULT_TEST_ROOT
-    os.environ["AI_DEV_GATE_REAL_CASEBOOK"] = real
-    os.environ.pop("AI_DEV_GATE_CASEBOOK", None)
+    os.environ["AI_EXP_LIB_USAGE_CONFIG"] = usage_path
+    os.environ["AI_EXP_LIB_QUALITY_CONFIG"] = quality_path
+    os.environ["AI_EXP_LIB_TEST_ROOT"] = DEFAULT_TEST_ROOT
+    os.environ["AI_EXP_LIB_REAL_CASEBOOK"] = real
+    os.environ.pop("AI_EXP_LIB_CASEBOOK", None)
     real_before = p3.tree_entries(real)
     original_ids = ("C-001", "C-003", "C-004", "C-006", "C-007", "C-008")
     original_hashes = {case_id: file_hash(context(case_id)["path"]) for case_id in original_ids}

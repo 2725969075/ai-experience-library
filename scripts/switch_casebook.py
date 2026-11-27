@@ -41,14 +41,14 @@ import casebook_model as model
 PY = sys.executable
 CHECK = os.path.join(HERE, "check_casebook.py")
 DEFAULT_REAL = os.path.expanduser("~/.ai-casebook")
-DEFAULT_JOURNAL = os.path.expanduser("~/.ai-dev-gate/switch-journal.json")
+DEFAULT_JOURNAL = os.path.expanduser("~/.ai-exp-lib/switch-journal.json")
 DEFAULT_D_WORKSHEET = os.path.join(ROOT, "docs", "design", "phase5-d-classification.md")
 DEFAULT_EXCEPTIONS = os.path.join(ROOT, "docs", "design", "phase5-redline-exceptions.json")
 DEFAULT_OLD_LEDGER = os.path.join(ROOT, "docs", "design", "phase5-redline-exceptions.json")
 DEFAULT_ACCEPTANCE = os.path.join(
     ROOT, "docs", "approvals", "phase5-20261126-r1-case-acceptance.json")
-TEST_FAIL_POST = "AI_DEV_GATE_SWITCH_TEST_FAIL_POST"
-TEST_CRASH = "AI_DEV_GATE_SWITCH_TEST_CRASH"
+TEST_FAIL_POST = "AI_EXP_LIB_SWITCH_TEST_FAIL_POST"
+TEST_CRASH = "AI_EXP_LIB_SWITCH_TEST_CRASH"
 
 
 class SwitchError(Exception):

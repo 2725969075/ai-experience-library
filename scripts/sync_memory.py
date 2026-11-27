@@ -37,12 +37,12 @@ if hasattr(sys.stderr, "reconfigure"):
 
 CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
-SCHEMA = "ai-dev-gate-sync-v1"
+SCHEMA = "ai-experience-library-sync-v1"
 LOCK_NAME = "cloud.lock"
-CONFIG_ENV = "AI_DEV_GATE_SYNC_CONFIG"
-LOG_ENV = "AI_DEV_GATE_SYNC_LOG"
-CONFLICT_ENV = "AI_DEV_GATE_SYNC_CONFLICTS"
-CRASH_ENV = "AI_DEV_GATE_SYNC_TEST_CRASH_STATE"
+CONFIG_ENV = "AI_EXP_LIB_SYNC_CONFIG"
+LOG_ENV = "AI_EXP_LIB_SYNC_LOG"
+CONFLICT_ENV = "AI_EXP_LIB_SYNC_CONFLICTS"
+CRASH_ENV = "AI_EXP_LIB_SYNC_TEST_CRASH_STATE"
 DEFAULT_BACKOFF = 1.0
 
 
@@ -126,14 +126,14 @@ def conflict_root():
     env = os.environ.get(CONFLICT_ENV)
     if env:
         return os.path.abspath(os.path.expanduser(env))
-    return os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "conflicts")
+    return os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "conflicts")
 
 
 def log_path():
     env = os.environ.get(LOG_ENV)
     if env:
         return os.path.abspath(os.path.expanduser(env))
-    return os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "sync.log")
+    return os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "sync.log")
 
 
 def iter_sync_files(root):
@@ -966,7 +966,7 @@ def selftest():
         draft17 = root / "draft17.md"
         write_draft(str(draft17), "会话中断同步形状")
         env17local = os.environ.copy()
-        env17local["AI_DEV_GATE_SYNC_DISABLE"] = "1"
+        env17local["AI_EXP_LIB_SYNC_DISABLE"] = "1"
         created17 = subprocess.run(
             [sys.executable, os.path.join(HERE, "manage_casebook.py"), "create",
              "--casebook", str(book17), "--source", str(draft17),
@@ -1024,7 +1024,7 @@ def selftest():
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description="ai-dev-gate Phase 3 one-way sync")
+    parser = argparse.ArgumentParser(description="ai-experience-library Phase 3 one-way sync")
     parser.add_argument("--selftest", action="store_true")
     sub = parser.add_subparsers(dest="command")
     for name, required in (("trigger", True), ("sync", True), ("retry", True), ("status", False)):

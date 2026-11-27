@@ -3,7 +3,7 @@
 """hook_observe.py — Phase 4 non-blocking session-end/event observer.
 
 Reads a hook event JSON from stdin, prints a short reminder to stderr, and
-optionally appends one observation line to AI_DEV_GATE_OBSERVE_LOG.
+optionally appends one observation line to AI_EXP_LIB_OBSERVE_LOG.
 It never writes the casebook, index, sync state or config, and never blocks.
 """
 import argparse
@@ -21,7 +21,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
-REMINDER = "ai-dev-gate: 会话结束提醒 → 按 SKILL 执行 B 三问；本 hook 不阻断。\n"
+REMINDER = "ai-experience-library: 会话结束提醒 → 按 SKILL 执行 B 三问；本 hook 不阻断。\n"
 
 
 def record_event(event, log_path):
@@ -48,10 +48,10 @@ def handle(raw):
             event = "unknown"
     except (UnicodeDecodeError, ValueError) as exc:
         sys.stderr.write(
-            "ai-dev-gate: hook_observe 输入不可用（{}），已放行（fail-open）\n".format(
+            "ai-experience-library: hook_observe 输入不可用（{}），已放行（fail-open）\n".format(
                 type(exc).__name__))
         return 0
-    record_event(event.strip(), os.environ.get("AI_DEV_GATE_OBSERVE_LOG"))
+    record_event(event.strip(), os.environ.get("AI_EXP_LIB_OBSERVE_LOG"))
     sys.stderr.write(REMINDER)
     return 0
 
@@ -68,7 +68,7 @@ def selftest():
 
     with tempfile.TemporaryDirectory(prefix="hook-observe-") as temp:
         log = os.path.join(temp, "observe.log")
-        env = dict(os.environ, AI_DEV_GATE_OBSERVE_LOG=log)
+        env = dict(os.environ, AI_EXP_LIB_OBSERVE_LOG=log)
         valid = subprocess.run(
             [sys.executable, os.path.abspath(__file__)],
             input=json.dumps({"hook_event_name": "Stop"}).encode("utf-8"),
@@ -81,7 +81,7 @@ def selftest():
         bad = subprocess.run(
             [sys.executable, os.path.abspath(__file__)], input=b"{not-json",
             capture_output=True,
-            env=dict(os.environ, AI_DEV_GATE_OBSERVE_LOG=bad_log),
+            env=dict(os.environ, AI_EXP_LIB_OBSERVE_LOG=bad_log),
             creationflags=CREATE_NO_WINDOW)
         check(bad.returncode == 0 and b"fail-open" in bad.stderr, "坏输入放行并留痕")
         check(not os.path.exists(bad_log), "坏输入不写观察日志")
@@ -90,7 +90,7 @@ def selftest():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="ai-dev-gate non-blocking observer")
+    parser = argparse.ArgumentParser(description="ai-experience-library non-blocking observer")
     parser.add_argument("--selftest", action="store_true")
     args = parser.parse_args()
     if args.selftest:

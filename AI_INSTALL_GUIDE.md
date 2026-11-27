@@ -1,13 +1,13 @@
-# ai-dev-gate v2.0.2 · AI 完整安装指南
+# ai-experience-library v2.0.2 · AI 完整安装指南
 
-本指南供替用户安装 ai-dev-gate 的 AI 助手执行。默认发布源是 Gitee 的固定 Tag **`v2.0.2`**，不是 `master` 或 `main`。
+本指南供替用户安装 ai-experience-library 的 AI 助手执行。默认发布源是 Gitee 的固定 Tag **`v2.0.2`**，不是 `master` 或 `main`。
 
 ## 1. 不可越过的授权边界
 
 开始前先读取用户现有安装和配置。不得擅自：
 
-- 覆盖、删除或替换已有 `~/.qoder/skills/ai-dev-gate`、`settings.json`、`AGENTS.md` 或其他配置；
-- 修改真实案例库 `~/.ai-casebook`，或 `AI_DEV_GATE_REAL_CASEBOOK` 指向的任何库；
+- 覆盖、删除或替换已有 `~/.qoder/skills/ai-experience-library`、`settings.json`、`AGENTS.md` 或其他配置；
+- 修改真实案例库 `~/.ai-casebook`，或 `AI_EXP_LIB_REAL_CASEBOOK` 指向的任何库；
 - 删除用户数据、使用 `--force` 重建案例库、执行 `git clean/reset` 或清理用户工作区；
 - 上传真实案例、个人日志、设备信息、测试数据、密钥或令牌；
 - 代替用户选择云端备份，或把测试库当生产库。
@@ -19,8 +19,8 @@
 - Git 可用；
 - Python 3.9+ 可用；
 - Qoder 的 Skill 与 Hook 配置路径可写；
-- 用户级默认安装目录：`~/.qoder/skills/ai-dev-gate`；
-- Windows 上也可使用 `%USERPROFILE%\.qoder\skills\ai-dev-gate`。
+- 用户级默认安装目录：`~/.qoder/skills/ai-experience-library`；
+- Windows 上也可使用 `%USERPROFILE%\.qoder\skills\ai-experience-library`。
 
 下文使用三个占位值，执行前必须替换为实际值：
 
@@ -34,8 +34,8 @@ Python 路径可用 `python -c "import sys; print(sys.executable)"` 获取；若
 
 ```bash
 RELEASE_TAG=v2.0.2
-REPO_URL=https://gitee.com/lucze/ai-dev-gate.git
-SKILL_ROOT="$HOME/.qoder/skills/ai-dev-gate"
+REPO_URL=https://gitee.com/lucze/ai-experience-library.git
+SKILL_ROOT="$HOME/.qoder/skills/ai-experience-library"
 
 if [ -e "$SKILL_ROOT" ]; then
   printf '目标已存在，停止安装：%s\n' "$SKILL_ROOT"
@@ -113,9 +113,9 @@ python "$SKILL_ROOT/scripts/check_casebook.py" --casebook "$TEST_BOOK" --mode au
 
 ## 6. 新建 P1/P2 配置文件
 
-配置根目录为 `~/.ai-dev-gate/`。文件不存在时才可新建；已存在时必须先读取、备份，经用户确认后只合并缺省键，保留未知键和原值。
+配置根目录为 `~/.ai-exp-lib/`。文件不存在时才可新建；已存在时必须先读取、备份，经用户确认后只合并缺省键，保留未知键和原值。
 
-### P1：`~/.ai-dev-gate/recall.json`
+### P1：`~/.ai-exp-lib/recall.json`
 
 ```json
 {
@@ -129,7 +129,7 @@ python "$SKILL_ROOT/scripts/check_casebook.py" --casebook "$TEST_BOOK" --mode au
 
 `casebook` 也可省略：Hook 从项目向上查找 `.ai-casebook`，再回退测试根下 `default` 库（即上例 P2 写入库），最后回退 `~/.ai-casebook`（真实库，只读）。显式指向真实库时仍只读。建议 `casebook` 始终与 `sediment.json` 的 `casebook` 保持同值；两处不一致或自动回退到真实库时，注入卡会给出提示（有命中注入时可见）。
 
-### P2：`~/.ai-dev-gate/sediment.json`
+### P2：`~/.ai-exp-lib/sediment.json`
 
 ```json
 {
@@ -209,7 +209,7 @@ python "$SKILL_ROOT/scripts/sediment_hook.py" --selftest
 python "$SKILL_ROOT/scripts/sediment.py" --selftest
 ```
 
-然后重启会话或重载 Skill/Hook，用 `/skills list` 确认只加载一个 `ai-dev-gate`。
+然后重启会话或重载 Skill/Hook，用 `/skills list` 确认只加载一个 `ai-experience-library`。
 
 必须区分三层结果：
 
@@ -230,7 +230,7 @@ python "$SKILL_ROOT/scripts/sediment.py" --selftest
 - 不适用时不得照搬；
 - 在方案中写明命中编号或“已查，无匹配”。
 
-状态与事件只写 `~/.ai-dev-gate/recall/`，不保存任务正文、查询词或本机路径。
+状态与事件只写 `~/.ai-exp-lib/recall/`，不保存任务正文、查询词或本机路径。
 
 ### P2：任务边界提醒与受控写入
 
@@ -261,7 +261,7 @@ python "$SKILL_ROOT/scripts/sediment.py" create \
 
 这三项不是 P1/P2 的前置条件。默认缺省关闭；只有用户明确要求时才创建配置。
 
-### P3/P4 测试反馈：`~/.ai-dev-gate/usage.json`
+### P3/P4 测试反馈：`~/.ai-exp-lib/usage.json`
 
 ```json
 {
@@ -274,7 +274,7 @@ python "$SKILL_ROOT/scripts/sediment.py" create \
 
 测试日志必须位于测试根下的独立目录。生产反馈必须使用 `mode=production`、独立 `log_root` 和显式 `allowed_production_roots`，不得与真实案例库或测试根重叠；未明确授权不启用。
 
-### P5 测试质量闭环：`~/.ai-dev-gate/quality.json`
+### P5 测试质量闭环：`~/.ai-exp-lib/quality.json`
 
 ```json
 {

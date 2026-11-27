@@ -36,19 +36,19 @@ P1/P2 已具备完整记忆闭环，但边界必须保留：
 
 默认从 Gitee 的 **`v2.0.2` Tag** 获取完整仓库，不从 `master`/`main` 安装，也不只复制 `SKILL.md`。
 
-仓库地址：<https://gitee.com/lucze/ai-dev-gate.git>
+仓库地址：<https://gitee.com/lucze/ai-experience-library.git>
 
 可以把下面这段发给 AI 编程助手：
 
 ```text
-请安装 ai-dev-gate v2.0.2：只从 https://gitee.com/lucze/ai-dev-gate.git 的 v2.0.2 Tag 获取完整仓库，安装到 ~/.qoder/skills/ai-dev-gate。先读 AI_INSTALL_GUIDE.md；已有 Skill、settings.json 或配置不得覆盖，变更前先备份并征求我确认。完整接线 P1 recall_hook.py 和 P2 sediment_hook.py；案例写入只使用 ~/.ai-casebook-test/default，真实 ~/.ai-casebook 保持只读。完成后报告实际路径、Tag、Hook 注册和验证结果。
+请安装 ai-experience-library v2.0.2：只从 https://gitee.com/lucze/ai-experience-library.git 的 v2.0.2 Tag 获取完整仓库，安装到 ~/.qoder/skills/ai-experience-library。先读 AI_INSTALL_GUIDE.md；已有 Skill、settings.json 或配置不得覆盖，变更前先备份并征求我确认。完整接线 P1 recall_hook.py 和 P2 sediment_hook.py；案例写入只使用 ~/.ai-casebook-test/default，真实 ~/.ai-casebook 保持只读。完成后报告实际路径、Tag、Hook 注册和验证结果。
 ```
 
 手动安装（Git Bash）：
 
 ```bash
 RELEASE_TAG=v2.0.2
-SKILL_ROOT="$HOME/.qoder/skills/ai-dev-gate"
+SKILL_ROOT="$HOME/.qoder/skills/ai-experience-library"
 
 if [ -e "$SKILL_ROOT" ]; then
   printf '目标已存在，停止安装：%s\n' "$SKILL_ROOT"
@@ -57,11 +57,11 @@ fi
 
 mkdir -p "$(dirname "$SKILL_ROOT")"
 git clone --branch "$RELEASE_TAG" --depth 1 \
-  https://gitee.com/lucze/ai-dev-gate.git "$SKILL_ROOT"
+  https://gitee.com/lucze/ai-experience-library.git "$SKILL_ROOT"
 git -C "$SKILL_ROOT" describe --tags --exact-match
 ```
 
-最后一条命令必须输出 `v2.0.2`。Windows 用户级目录也可写作 `%USERPROFILE%\.qoder\skills\ai-dev-gate`。
+最后一条命令必须输出 `v2.0.2`。Windows 用户级目录也可写作 `%USERPROFILE%\.qoder\skills\ai-experience-library`。
 
 已有旧版时，不要在加载目录里留下同名副本，也不要直接覆盖。先移出加载目录备份，再按固定 Tag 全新安装；删除或替换旧版前必须得到使用者明确确认。
 
@@ -75,7 +75,7 @@ git -C "$SKILL_ROOT" describe --tags --exact-match
 4. 在备份并合并后，向用户级 `~/.qoder/settings.json` 注册：
    - `UserPromptSubmit` → `scripts/recall_hook.py`；
    - `Stop` → `scripts/sediment_hook.py`。
-5. 新建或经确认合并 `~/.ai-dev-gate/recall.json` 与 `sediment.json`，指向测试库。
+5. 新建或经确认合并 `~/.ai-exp-lib/recall.json` 与 `sediment.json`，指向测试库。
 6. 重启会话或重载 Skill/Hook，并在新会话确认真实注入与提醒。
 
 `wire_install.py` 默认只写项目 `AGENTS.md` 命令块。它的 `--with-hooks`、`--with-prompt-hook`、`--with-observe-hook` 属于旧接线路径，**不会注册 2.0 的 P1/P2 Hook**；没有单独授权不得启用。
@@ -85,7 +85,7 @@ git -C "$SKILL_ROOT" describe --tags --exact-match
 AI 安装或使用本 Skill 时，不得擅自：
 
 - 覆盖用户已有 Skill、`settings.json`、`AGENTS.md` 或任何配置文件；
-- 修改真实案例库，包括 `~/.ai-casebook` 和 `AI_DEV_GATE_REAL_CASEBOOK` 指定的库；
+- 修改真实案例库，包括 `~/.ai-casebook` 和 `AI_EXP_LIB_REAL_CASEBOOK` 指定的库；
 - 删除用户数据、使用 `--force` 重建案例库、清理或重置用户工作区；
 - 把真实案例、个人日志、设备信息、测试数据、密钥或令牌上传到任何远端；
 - 代替用户选择云端备份，或把测试库当作生产库。
@@ -96,7 +96,7 @@ AI 安装或使用本 Skill 时，不得擅自：
 
 ### 1. 加载
 
-重启会话，或运行 `/skills reload`；用 `/skills list` 确认只加载一个 `ai-dev-gate`。显式 `/ai-dev-gate` 和命中条件后的主动加载等价。
+重启会话，或运行 `/skills reload`；用 `/skills list` 确认只加载一个 `ai-experience-library`。显式 `/ai-experience-library` 和命中条件后的主动加载等价。
 
 ### 2. 开工查库
 
@@ -129,7 +129,7 @@ python scripts/search_memory.py --casebook <库路径> --query "<任务关键词
 
 真实案例库不随 Skill 分发，默认路径为 `~/.ai-casebook`。v2.0 中真实库继续只读；自动写入默认只允许测试根 `~/.ai-casebook-test` 下的独立 v2 库，例如 `~/.ai-casebook-test/default`。
 
-运行时配置和状态位于 `~/.ai-dev-gate/`，不属于 Skill 仓库：
+运行时配置和状态位于 `~/.ai-exp-lib/`，不属于 Skill 仓库：
 
 - `recall.json`：P1 检索配置；
 - `sediment.json`：P2 收尾提醒配置；
@@ -154,7 +154,7 @@ python scripts/sync_memory.py status --casebook <库路径> --format json
 ## 目录结构
 
 ```text
-ai-dev-gate/
+ai-experience-library/
 ├── SKILL.md
 ├── README.md
 ├── AI_INSTALL_GUIDE.md

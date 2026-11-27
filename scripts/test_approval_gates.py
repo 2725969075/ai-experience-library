@@ -80,7 +80,7 @@ def build_combined_book(root, formal="PENDING", content_all_accept=False,
     write_text(worksheet, "# test worksheet\n")
     old_ledger_path = root / "old-ledger.json"
     write_json(old_ledger_path, {
-        "schema": "ai-dev-gate-redline-exceptions-v1",
+        "schema": "ai-experience-library-redline-exceptions-v1",
         "migration_batch": OLD_BATCH,
         "entries": [],
     })
@@ -236,7 +236,7 @@ def build_acceptance(cases, formal="PENDING", content_all_accept=False):
                      if item["content_review"]["status"] == "STALE_PENDING_REREVIEW"),
     }
     return {
-        "schema": "ai-dev-gate-case-acceptance-v1",
+        "schema": "ai-experience-library-case-acceptance-v1",
         "schema_version": 2,
         "migration_batch": BATCH,
         "status": status,
@@ -313,7 +313,7 @@ def build_ledger(book, long_cases, d_cases, signed=True, old_ledger_path=None):
             "approved_at": "2026-11-26T00:00:00+08:00" if signed else None,
         })
     return {
-        "schema": "ai-dev-gate-redline-exceptions-v2",
+        "schema": "ai-experience-library-redline-exceptions-v2",
         "schema_version": 2,
         "migration_batch": BATCH,
         "created_at": "2026-11-26T00:00:00+08:00" if signed else None,
@@ -360,7 +360,7 @@ def build_authorization(fixture, staging_path, status="APPROVED_FOR_STAGING",
     acceptance_path = fixture["acceptance_path"]
     ledger_path = fixture["ledger_path"]
     return {
-        "schema": "ai-dev-gate-phase5-batch-approval-v1",
+        "schema": "ai-experience-library-phase5-batch-approval-v1",
         "migration_batch": BATCH,
         "status": status,
         "generated_at": "2026-11-26",
