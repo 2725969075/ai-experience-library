@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.0.2 — 2026-11-27（查询回退一致版）
+
+- **消除「写 A 查 B」配置陷阱**：`recall_hook.resolve_casebook` 无显式配置时的回退顺序由「项目向上 `.ai-casebook` → 真实库 `~/.ai-casebook`」改为「项目向上 `.ai-casebook` → 测试根下 `default` 库 → 真实库」。测试根与 sediment.py 同用 `AI_DEV_GATE_TEST_ROOT`（默认 `~/.ai-casebook-test`），真实库回退支持 `AI_DEV_GATE_REAL_CASEBOOK` 覆盖。默认回退目标与 P2 默认写入库一致，自动写入的经验开工会查到；显式配置无效仍返回无库，不静默回退。
+- **读写不一致可见化**：注入卡新增一致性提示——查询库与 P2 写入库（`AI_DEV_GATE_SEDIMENT_CASEBOOK` 或 `sediment.json` 的 `casebook`）不一致、或自动回退到真实库时，提示「新沉淀的经验可能查不到/不在本库」；无写入配置不误报，检测失败 fail-open 不阻断。`recall` 事件日志新增 `source` 字段（explicit/project/test-fallback/legacy-fallback）。
+- **P5 质量闭环同步受益**：`sediment_hook` 的质量提醒复用新解析顺序，自动指向写入库。
+- 自测新增 10 项反向验证：回退顺序逐级红绿切换（删 default 库转 legacy 回退）、项目库优先、显式无效不回退、一致性提示出与不出、env 指定写入库参与比对、无配置不误报；另修复注入卡 `notice` 变量被循环变量遮蔽导致一致性提示失效、P5 提示重复渲染的问题，并加防回归断言。真实管道端到端验证四场景（test-fallback 注入 default 库、legacy-fallback 带警告、无库不注入、显式不一致带警告）全部通过。`recall_hook` 自测 28 项全绿、`sediment_hook` 自测全绿。SKILL.md 与 AI_INSTALL_GUIDE 同步回退顺序说明。
+- **发布方式**：正常提交并创建 Tag `v2.0.2`；旧 Tag 按发布原则不移动、不覆盖。
+
 ## v2.0.1 — 2026-11-26（仓库瘦身与开工环境文档闸门）
 
 - **移除非 Skill 必需的提示词文档**：删除仓库根的 `ai-dev-gate2.0主控提示词.md` 与 `ai-dev-gate2.0架构.md`。二者是历史主控提示词/架构备忘，不属于 Skill 交付内容；仓库定位回归「真实验证 + 事故记忆 + 错误沉淀」三主线。内容备份保留在作者本地，不随包分发，仓库内无任何引用断链。

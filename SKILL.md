@@ -7,7 +7,7 @@ version: 2.0.1
 
 # AI 开发质量闸门
 
-> 版本：v2.0.1（2026-11-26）。完整安装与 P1/P2 Hook 接线见 `AI_INSTALL_GUIDE.md`。
+> 版本：v2.0.2（2026-11-27）。完整安装与 P1/P2 Hook 接线见 `AI_INSTALL_GUIDE.md`。
 
 ## 唯一主线
 
@@ -60,7 +60,7 @@ version: 2.0.1
 命中后先完成以下动作，再继续排查或修改：
 
 1. 加载本 Skill。
-2. 查阅 `~/.ai-casebook/00_index.md` 和 `playbooks/00_playbooks_index.md`。
+2. 查阅所配案例库的 `00_index.md`（默认安装为 `~/.ai-casebook-test/default`；真实库 `~/.ai-casebook` 只读）和 `playbooks/00_playbooks_index.md`。
 3. 检索是否有相似案例和既有变体，读完再定方案。
 4. 总结已经尝试过的方法及其结果，写成轮次台账。
 5. 明确当前问题、已排除项和风险。
@@ -341,7 +341,7 @@ python scripts/check_platform.py --selftest
 
 - `scripts/recall_hook.py` 是用户级 `UserPromptSubmit` hook：会话首轮用用户任务描述调用 `search_memory`，注入 ≤3 条候选、信号摘要与详情路径；不注入完整案例库，不替模型判定适用性。
 - 触发边界：首轮必查；后续仅在有新任务信号、距上次超过冷却（默认 10 分钟）、未达单会话上限（默认 3 次）且 prompt 不同时再查；确认语与过短输入跳过。
-- 路径与开关：`~/.ai-dev-gate/recall.json`（`casebook`/`top_n`/`cooldown_minutes`/`max_per_session`/`enabled`）或 `AI_DEV_GATE_CASEBOOK`；未配置时从 cwd 向上查找 `.ai-casebook`，再回退 `~/.ai-casebook`。
+- 路径与开关：`~/.ai-dev-gate/recall.json`（`casebook`/`top_n`/`cooldown_minutes`/`max_per_session`/`enabled`）或 `AI_DEV_GATE_CASEBOOK`；未配置时从 cwd 向上查找 `.ai-casebook`，再回退测试根下 `default` 库（`AI_DEV_GATE_TEST_ROOT`，默认 `~/.ai-casebook-test`，与 P2 默认写入库一致），最后回退 `~/.ai-casebook`（真实库，只读）。查询库与 P2 写入库不一致时，注入卡会给出提示（有命中注入时可见）。
 - 只读与 fail-open：真实库只调用 search/parse；触发状态与事件日志只写 `~/.ai-dev-gate/recall/`；坏输入、库不可用、索引异常、无命中一律 exit 0，不阻断任务、不重试、不虚报命中。
 - P1 是真实设置中的只读例外，但是否启用仍按 `AI_INSTALL_GUIDE.md` 取得用户明确同意；legacy `stop_gate.py`/`trigger_hint.py`/`hook_observe.py` 不进入默认设置。
 - 验证口径：以会话 transcript 是否出现注入块、`events.jsonl` 是否有对应事件、模型是否读取候选详情并调整行动为准；脚本执行成功不等于模型已获得结果。

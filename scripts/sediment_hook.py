@@ -333,7 +333,7 @@ def evolution_reminder(payload, state_dir):
             return None
         import recall_hook
         cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else os.getcwd()
-        casebook = recall_hook.resolve_casebook(cwd, config)
+        casebook, _source = recall_hook.resolve_casebook(cwd, config)
         if not casebook:
             log_event(state_dir, "quality_skip", payload, reason="casebook_missing")
             return None

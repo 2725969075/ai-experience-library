@@ -7,6 +7,10 @@
 
 边界：
 - 真实案例库只读：只调用 search/parse，不写索引、案例、审批或配置。
+- 查询库解析顺序：显式配置（AI_DEV_GATE_CASEBOOK / recall.json 的 casebook）->
+  项目向上查找 .ai-casebook -> 测试根下 default 库（AI_DEV_GATE_TEST_ROOT，
+  默认 ~/.ai-casebook-test，与 P2 默认写入库一致）-> 真实库（AI_DEV_GATE_REAL_CASEBOOK
+  可覆盖，默认 ~/.ai-casebook）。查询库与 P2 写入库不一致时在注入卡提示。
 - 只提供候选与必要详情，不替模型判定适用性；不适用不得照搬。
 - 失败 fail-open：任何异常都 exit 0，不阻断用户任务，不重试。
 - 触发有边界：会话首轮必查；后续仅在新任务信号 + 冷却 + 上限内再查。
@@ -42,6 +46,9 @@ if HERE not in sys.path:
 CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 DEFAULT_STATE_DIR = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "recall")
 DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".ai-dev-gate", "recall.json")
+DEFAULT_TEST_ROOT = os.path.join(os.path.expanduser("~"), ".ai-casebook-test")
+DEFAULT_SEDIMENT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".ai-dev-gate",
+                                            "sediment.json")
 
 MIN_PROMPT_CHARS = 6
 DEFAULT_TOP_N = 3
@@ -93,24 +100,82 @@ def _has_index(path):
     return os.path.isfile(os.path.join(path, "00_index.md"))
 
 
+def test_root():
+    return os.environ.get("AI_DEV_GATE_TEST_ROOT") or DEFAULT_TEST_ROOT
+
+
+def real_casebook_path():
+    return os.environ.get("AI_DEV_GATE_REAL_CASEBOOK") or os.path.join(
+        os.path.expanduser("~"), ".ai-casebook")
+
+
 def resolve_casebook(cwd, config):
+    """返回 (库路径, 来源)；来源供注入卡一致性提示与日志审计。
+
+    顺序：显式配置 -> 项目向上 .ai-casebook -> 测试根 default 库 -> 真实库。
+    显式配置存在但无效时返回 (None, None)：配置错误不静默回退到其他库。
+    """
     explicit = os.environ.get("AI_DEV_GATE_CASEBOOK") or config.get("casebook")
     if explicit:
         candidate = os.path.abspath(os.path.expanduser(str(explicit)))
         if _has_index(candidate):
-            return candidate
-        return None
+            return candidate, "explicit"
+        return None, None
     current = os.path.abspath(cwd or os.getcwd())
     for _ in range(6):
         candidate = os.path.join(current, ".ai-casebook")
         if _has_index(candidate):
-            return candidate
+            return candidate, "project"
         parent = os.path.dirname(current)
         if parent == current:
             break
         current = parent
-    home = os.path.join(os.path.expanduser("~"), ".ai-casebook")
-    return home if _has_index(home) else None
+    test_book = os.path.join(os.path.expanduser(test_root()), "default")
+    if _has_index(test_book):
+        return test_book, "test-fallback"
+    home = os.path.abspath(os.path.expanduser(real_casebook_path()))
+    if _has_index(home):
+        return home, "legacy-fallback"
+    return None, None
+
+
+def sediment_casebook():
+    """读取 P2 写入库配置（与 sediment_hook.resolve_casebook 同规则）；未配置返回 None。"""
+    explicit = os.environ.get("AI_DEV_GATE_SEDIMENT_CASEBOOK")
+    if isinstance(explicit, str) and explicit.strip():
+        return os.path.normcase(os.path.abspath(os.path.expanduser(explicit)))
+    path = os.environ.get("AI_DEV_GATE_SEDIMENT_CONFIG") or DEFAULT_SEDIMENT_CONFIG_PATH
+    try:
+        with io.open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    value = data.get("casebook")
+    if isinstance(value, str) and value.strip():
+        return os.path.normcase(os.path.abspath(os.path.expanduser(value)))
+    return None
+
+
+def mismatch_notice(casebook, source):
+    """查询库与 P2 写入库不一致时返回提示行；一致或无法判定返回 None。"""
+    if source == "legacy-fallback":
+        return ("注意：当前为自动回退查询真实库 {}（只读）；受控写入只发生在测试根下的 v2 库，"
+                "新沉淀的经验不在本库——请将 recall.json 的 casebook 指向写入库。".format(casebook))
+    if source not in ("explicit", "project", "test-fallback"):
+        return None
+    try:
+        sediment = sediment_casebook()
+    except Exception:
+        return None
+    if not sediment:
+        return None
+    if os.path.normcase(os.path.abspath(os.path.expanduser(str(casebook)))) == sediment:
+        return None
+    return ("注意：查询库与 P2 写入库不一致（查询：{}；写入：{}）——"
+            "新沉淀的经验可能查不到，请统一 recall.json 与 sediment.json 的 casebook。".format(
+                casebook, sediment))
 
 
 def _state_key(payload):
@@ -239,7 +304,7 @@ def recall(casebook, query, top_n=DEFAULT_TOP_N):
     return result, enriched
 
 
-def render_context(casebook, query, enriched, feedback_script=None):
+def render_context(casebook, query, enriched, feedback_script=None, notice=None):
     lines = [
         "【ai-dev-gate 历史经验自动检索｜只读】库：{}".format(casebook),
         "查询：{}".format(_snippet(query, 160)),
@@ -256,9 +321,11 @@ def render_context(casebook, query, enriched, feedback_script=None):
             lines.append("   详情：{}".format(detail["path"]))
         else:
             lines.append("   详情：案例文件不可读，勿据此判定")
-        notice = entry.get("quality_notice")
-        if notice:
-            lines.append("   " + notice.replace("\n", "\n   "))
+        q_notice = entry.get("quality_notice")
+        if q_notice:
+            lines.append("   " + q_notice.replace("\n", "\n   "))
+    if notice:
+        lines.append(notice)
     lines.append(
         "用法：先打开最相关候选详情，核对 信号/事故/根因/红线/检查 与适用条件；"
         "适用才用于当前任务，不适用不得机械照搬。无合适候选时按正常流程执行，"
@@ -304,10 +371,16 @@ def handle(payload, state_dir, config):
     if not should:
         log_event(state_dir, "skip", payload, reason=reason)
         return None
-    casebook = resolve_casebook(cwd, config)
+    casebook, source = resolve_casebook(cwd, config)
     if not casebook:
         log_event(state_dir, "no_casebook", payload, reason="casebook_not_found")
         return None
+    notice = None
+    try:
+        notice = mismatch_notice(casebook, source)
+    except Exception as error:
+        log_event(state_dir, "notice_error", payload, error=type(error).__name__)
+        notice = None
     query = compact_query(prompt)
     top_n = int(config.get("top_n", DEFAULT_TOP_N))
     result, enriched = recall(casebook, query, top_n=top_n)
@@ -340,14 +413,15 @@ def handle(payload, state_dir, config):
         log_event(state_dir, "usage_log_error", payload, error=type(error).__name__,
                   error_code=getattr(error, "code", "usage_error"))
     if not enriched:
-        log_event(state_dir, "no_hit", payload, reason="no_candidates")
+        log_event(state_dir, "no_hit", payload, reason="no_candidates", source=source)
         write_state(state_dir, key, {
             "count": (read_state(state_dir, key).get("count") or 0) + 1,
             "last_at": now().isoformat(timespec="seconds"),
             "last_prompt_sha": hashlib.sha256(strip_wrappers(prompt).encode("utf-8")).hexdigest(),
         })
         return None
-    context = render_context(casebook, query, enriched, feedback_script=feedback_script)
+    context = render_context(casebook, query, enriched, feedback_script=feedback_script,
+                             notice=notice)
     state = read_state(state_dir, key)
     count = state.get("count") if isinstance(state.get("count"), int) else 0
     write_state(state_dir, key, {
@@ -356,6 +430,7 @@ def handle(payload, state_dir, config):
         "last_prompt_sha": hashlib.sha256(strip_wrappers(prompt).encode("utf-8")).hexdigest(),
     })
     log_event(state_dir, "recall", payload, reason=reason, query_len=len(query),
+              source=source,
               casebook_key=hashlib.sha256(os.path.abspath(casebook).encode("utf-8")).hexdigest()[:16],
               hits=[entry["candidate"].get("id") for entry in enriched],
               usage_logged=usage_logged)
@@ -445,6 +520,7 @@ def selftest():
     with tempfile.TemporaryDirectory(prefix="recall-hook-") as temp:
         os.environ["AI_DEV_GATE_USAGE_CONFIG"] = os.path.join(temp, "missing-usage.json")
         os.environ["AI_DEV_GATE_QUALITY_CONFIG"] = os.path.join(temp, "missing-quality.json")
+        os.environ["AI_DEV_GATE_SEDIMENT_CONFIG"] = os.path.join(temp, "missing-sediment.json")
         book = os.path.join(temp, "book")
         state_dir = os.path.join(temp, "state")
         _write_book(book)
@@ -462,6 +538,9 @@ def selftest():
               "首轮检索注入 C-001 候选")
         check("详情：" in output["hookSpecificOutput"]["additionalContext"],
               "注入候选详情路径")
+        context_text = output["hookSpecificOutput"]["additionalContext"]
+        check(context_text.count("P5 可信度") == context_text.count("   P5 可信度"),
+              "P5 提示仅渲染一次（无变量遮蔽重复）")
         should, reason, _ = decide(payload["prompt"], payload, state_dir, config)
         check(not should, "同 prompt 不重复检索（{}）".format(reason))
         should, reason, _ = decide("好的，谢谢", payload, state_dir, config)
@@ -513,6 +592,65 @@ def selftest():
                                 capture_output=True, text=True, encoding="utf-8",
                                 errors="replace", env=env, creationflags=CREATE_NO_WINDOW)
         check(no_hit.returncode == 0 and not no_hit.stdout.strip(), "无命中时不注入")
+
+        resolve_root = os.path.join(temp, "resolve")
+        os.makedirs(os.path.join(resolve_root, "proj", "sub"))
+        legacy_book = os.path.join(resolve_root, "legacy-book")
+        _write_book(legacy_book)
+        test_book_dir = os.path.join(resolve_root, "test-root")
+        test_book = os.path.join(test_book_dir, "default")
+        _write_book(test_book)
+        cwd = os.path.join(resolve_root, "proj", "sub")
+        saved_env = {name: os.environ.get(name)
+                     for name in ("AI_DEV_GATE_TEST_ROOT", "AI_DEV_GATE_REAL_CASEBOOK",
+                                  "AI_DEV_GATE_SEDIMENT_CONFIG", "AI_DEV_GATE_CASEBOOK")}
+        try:
+            for name in ("AI_DEV_GATE_TEST_ROOT", "AI_DEV_GATE_REAL_CASEBOOK",
+                         "AI_DEV_GATE_SEDIMENT_CONFIG", "AI_DEV_GATE_CASEBOOK"):
+                os.environ.pop(name, None)
+            os.environ["AI_DEV_GATE_TEST_ROOT"] = test_book_dir
+            os.environ["AI_DEV_GATE_REAL_CASEBOOK"] = legacy_book
+
+            casebook, source = resolve_casebook(cwd, {})
+            check(source == "test-fallback" and casebook == test_book,
+                  "无配置时优先回退测试库 default（{}）".format(source))
+            os.rename(test_book, test_book + "-off")
+            casebook, source = resolve_casebook(cwd, {})
+            check(source == "legacy-fallback" and casebook == legacy_book,
+                  "测试库缺失时回退真实库（{}）".format(source))
+            os.rename(test_book + "-off", test_book)
+            project_book = os.path.join(resolve_root, "proj", ".ai-casebook")
+            _write_book(project_book)
+            casebook, source = resolve_casebook(cwd, {})
+            check(source == "project" and casebook == project_book,
+                  "项目内库优先于回退（{}）".format(source))
+            casebook, source = resolve_casebook(cwd, {"casebook": os.path.join(resolve_root, "nope")})
+            check(casebook is None and source is None, "显式配置无效不静默回退")
+            casebook, source = resolve_casebook(cwd, {"casebook": legacy_book})
+            check(source == "explicit" and casebook == legacy_book, "显式配置生效")
+
+            sediment_cfg = os.path.join(temp, "sediment.json")
+            with io.open(sediment_cfg, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"casebook": test_book}, ensure_ascii=False))
+            os.environ["AI_DEV_GATE_SEDIMENT_CONFIG"] = sediment_cfg
+            check(mismatch_notice(test_book, "test-fallback") is None, "查询=写入库时不提示")
+            note = mismatch_notice(legacy_book, "explicit")
+            check(note is not None and "不一致" in note, "查询库≠写入库时提示不一致")
+            note = mismatch_notice(legacy_book, "legacy-fallback")
+            check(note is not None and "真实库" in note, "回退真实库时提示新经验不在本库")
+            os.environ["AI_DEV_GATE_SEDIMENT_CASEBOOK"] = test_book
+            note = mismatch_notice(legacy_book, "explicit")
+            check(note is not None and "不一致" in note, "env 指定写入库同样参与比对")
+            os.environ.pop("AI_DEV_GATE_SEDIMENT_CASEBOOK", None)
+            os.environ["AI_DEV_GATE_SEDIMENT_CONFIG"] = os.path.join(temp, "missing-sediment.json")
+            check(mismatch_notice(legacy_book, "explicit") is None, "无写入配置时不误报")
+        finally:
+            for name, value in saved_env.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+            os.environ["AI_DEV_GATE_SEDIMENT_CONFIG"] = os.path.join(temp, "missing-sediment.json")
     if failures:
         print("\n{} 项失败".format(len(failures)))
         return 1

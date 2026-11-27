@@ -1,6 +1,6 @@
-# ai-dev-gate v2.0.1 · AI 完整安装指南
+# ai-dev-gate v2.0.2 · AI 完整安装指南
 
-本指南供替用户安装 ai-dev-gate 的 AI 助手执行。默认发布源是 Gitee 的固定 Tag **`v2.0.1`**，不是 `master` 或 `main`。
+本指南供替用户安装 ai-dev-gate 的 AI 助手执行。默认发布源是 Gitee 的固定 Tag **`v2.0.2`**，不是 `master` 或 `main`。
 
 ## 1. 不可越过的授权边界
 
@@ -33,7 +33,7 @@ Python 路径可用 `python -c "import sys; print(sys.executable)"` 获取；若
 ## 3. 从固定 Tag 获取完整仓库
 
 ```bash
-RELEASE_TAG=v2.0.1
+RELEASE_TAG=v2.0.2
 REPO_URL=https://gitee.com/lucze/ai-dev-gate.git
 SKILL_ROOT="$HOME/.qoder/skills/ai-dev-gate"
 
@@ -47,7 +47,7 @@ git clone --branch "$RELEASE_TAG" --depth 1 "$REPO_URL" "$SKILL_ROOT"
 git -C "$SKILL_ROOT" describe --tags --exact-match
 ```
 
-最后一条命令必须输出 `v2.0.1`。不得改用 `master`/`main`，不得用 `git pull` 或文件覆盖升级已有安装。
+最后一条命令必须输出 `v2.0.2`。不得改用 `master`/`main`，不得用 `git pull` 或文件覆盖升级已有安装。
 
 已有旧版时：先确认用户是否保留；得到确认后把旧目录移到 Skill 加载目录之外备份，再执行上面的全新安装。不得在两个加载目录留下同名 Skill。
 
@@ -127,7 +127,7 @@ python "$SKILL_ROOT/scripts/check_casebook.py" --casebook "$TEST_BOOK" --mode au
 }
 ```
 
-`casebook` 也可省略，让 Hook 从项目向上查找 `.ai-casebook`，再回退 `~/.ai-casebook`。显式指向真实库时仍只读。
+`casebook` 也可省略：Hook 从项目向上查找 `.ai-casebook`，再回退测试根下 `default` 库（即上例 P2 写入库），最后回退 `~/.ai-casebook`（真实库，只读）。显式指向真实库时仍只读。建议 `casebook` 始终与 `sediment.json` 的 `casebook` 保持同值；两处不一致或自动回退到真实库时，注入卡会给出提示（有命中注入时可见）。
 
 ### P2：`~/.ai-dev-gate/sediment.json`
 
@@ -302,7 +302,7 @@ python "$SKILL_ROOT/scripts/cloud_casebook.py" choose local
 
 - 目标 Skill 目录已存在：停止，先备份并取得替换确认。
 - `settings.json` 不是合法 JSON：停止，不覆盖。
-- Tag 不是 `v2.0.1`：停止，不安装。
+- Tag 不是 `v2.0.2`：停止，不安装。
 - 必需脚本或参考文件缺失：停止，不挑文件安装。
 - P1/P2 Hook 已写入但新会话无注入：报告“已注册、未实证”，不宣称自动生效。
 - `sediment.py` 拒绝写入：检查是否为真实库、Legacy 库或测试根外路径；不得绕过守卫。
@@ -312,7 +312,7 @@ python "$SKILL_ROOT/scripts/cloud_casebook.py" choose local
 
 向用户报告以下具体值，不留占位符：
 
-- 版本与 Tag：`v2.0.1`；
+- 版本与 Tag：`v2.0.2`；
 - 实际 Skill 绝对路径；
 - `git describe --tags --exact-match` 输出；
 - P1/P2 Hook 是否注册及配置备份路径；
