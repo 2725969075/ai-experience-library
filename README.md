@@ -1,6 +1,6 @@
 # ai-experience-library
 
-AI 协作任务的防假修复、真实验证与事故记忆闸门，覆盖编码与非编码故障排查，例如 Word/DOCX 打不开、文件损坏、脚本或流程反复失败。
+让 AI 把踩过的坑变成可复用的经验库：记录故障现象、触发条件、根本原因、有效与无效解法，下次遇到相似问题先查库直接复用，不再重复试错——省 token、省时间。AI 自己犯错、自己沉淀、自己成长。同时覆盖编码与非编码故障排查，例如 Word/DOCX 打不开、文件损坏、脚本或流程反复失败。
 
 **当前版本：v2.1.0（2026-11-27）**。版本记录见 [CHANGELOG.md](CHANGELOG.md)；完整安装步骤见 [AI_INSTALL_GUIDE.md](AI_INSTALL_GUIDE.md)。
 
@@ -34,20 +34,26 @@ P1/P2 已具备完整记忆闭环，但边界必须保留：
 
 ## 安装：固定发布 Tag
 
-默认从 Gitee 的 **`v2.1.0` Tag** 获取完整仓库，不从 `master`/`main` 安装，也不只复制 `SKILL.md`。
+默认从发布平台的 **`v2.1.0` Tag** 获取完整仓库，不从 `master`/`main` 安装，也不只复制 `SKILL.md`。
 
-仓库地址：<https://gitee.com/lucze/ai-experience-library.git>
+支持双平台安装源（内容同 Tag、同版本，任选其一）：
+
+- Gitee：<https://gitee.com/lucze/ai-experience-library.git>
+- GitHub：<https://github.com/2725969075/ai-experience-library.git>
 
 可以把下面这段发给 AI 编程助手：
 
 ```text
-请安装 ai-experience-library v2.1.0：只从 https://gitee.com/lucze/ai-experience-library.git 的 v2.1.0 Tag 获取完整仓库，安装到 ~/.qoder/skills/ai-experience-library。先读 AI_INSTALL_GUIDE.md；已有 Skill、settings.json 或配置不得覆盖，变更前先备份并征求我确认。完整接线 P1 recall_hook.py 和 P2 sediment_hook.py；案例写入只使用 ~/.ai-casebook-test/default，真实 ~/.ai-casebook 保持只读。完成后报告实际路径、Tag、Hook 注册和验证结果。
+请安装 ai-experience-library v2.1.0：只从 https://github.com/2725969075/ai-experience-library.git（或 Gitee 镜像 https://gitee.com/lucze/ai-experience-library.git）的 v2.1.0 Tag 获取完整仓库，安装到 ~/.qoder/skills/ai-experience-library。先读 AI_INSTALL_GUIDE.md；已有 Skill、settings.json 或配置不得覆盖，变更前先备份并征求我确认。完整接线 P1 recall_hook.py 和 P2 sediment_hook.py；案例写入只使用 ~/.ai-casebook-test/default，真实 ~/.ai-casebook 保持只读。完成后报告实际路径、Tag、Hook 注册和验证结果。
 ```
 
 手动安装（Git Bash）：
 
 ```bash
 RELEASE_TAG=v2.1.0
+# 双平台任选其一：GitHub（主）或 Gitee（镜像）
+REPO_URL=https://github.com/2725969075/ai-experience-library.git
+# REPO_URL=https://gitee.com/lucze/ai-experience-library.git
 SKILL_ROOT="$HOME/.qoder/skills/ai-experience-library"
 
 if [ -e "$SKILL_ROOT" ]; then

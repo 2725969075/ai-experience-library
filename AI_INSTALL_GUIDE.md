@@ -1,6 +1,6 @@
 # ai-experience-library v2.1.0 · AI 完整安装指南
 
-本指南供替用户安装 ai-experience-library 的 AI 助手执行。默认发布源是 Gitee 的固定 Tag **`v2.1.0`**，不是 `master` 或 `main`。
+本指南供替用户安装 ai-experience-library 的 AI 助手执行。默认发布源是固定 Tag **`v2.1.0`**（GitHub 主仓与 Gitee 镜像同 Tag 同内容），不是 `master` 或 `main`。
 
 ## 1. 不可越过的授权边界
 
@@ -34,7 +34,9 @@ Python 路径可用 `python -c "import sys; print(sys.executable)"` 获取；若
 
 ```bash
 RELEASE_TAG=v2.1.0
-REPO_URL=https://gitee.com/lucze/ai-experience-library.git
+# 双平台任选其一：GitHub（主）或 Gitee（镜像），同 Tag 同内容
+REPO_URL=https://github.com/2725969075/ai-experience-library.git
+# REPO_URL=https://gitee.com/lucze/ai-experience-library.git
 SKILL_ROOT="$HOME/.qoder/skills/ai-experience-library"
 
 if [ -e "$SKILL_ROOT" ]; then
