@@ -192,6 +192,21 @@ Qoder 用户级配置文件为 `~/.qoder/settings.json`。Windows 上为 `%USERP
 
 `wire_install.py` 不会注册这两个 P1/P2 Hook。除非用户单独授权，不运行它的 `--with-hooks`、`--with-prompt-hook` 或 `--with-observe-hook`。
 
+### 7.3 WorkBuddy 平台接线（实测可用）
+
+WorkBuddy 5.6+ 的 hooks 配置在 `~/.workbuddy/settings.json` 的 `hooks` 键，格式与 Claude Code 兼容，配置实时生效。7.2 的结构与追加规则原样适用，仅两处平台差异：
+
+- 配置文件是 `%USERPROFILE%\.workbuddy\settings.json`（顶层已有 `sandbox` 等键时只追加 `hooks` 键，不得整体覆盖）。
+- `Stop` 事件不保证携带 `last_assistant_message`；`sediment_hook.py` 对缺失字段 fail-open 跳过，不会阻断任务。
+
+实测记录（2026-12-01，WorkBuddy 桌面版）：`UserPromptSubmit` → `recall_hook.py` 注入候选卡成功；`Stop` → `sediment_hook.py` 输出 `{"decision": "block", "reason": ...}` 收尾提醒成功；hook 脚本对 WorkBuddy 的 payload 字段（`prompt`/`cwd`/`session_id`）无需适配。
+
+### 7.4 legacy_redline 案例与例外台账位置
+
+`docs/design/phase5-redline-exceptions.json` 是**安装机器本地的数据**，不属于发布包（v2.0.0 起从仓库移除，避免绑定具体案例哈希）。案例库含 `legacy_redline: true` 案例时（Phase 5 迁移产物），`check_casebook.py` 与写入管线会要求该文件存在于 Skill 安装目录的 `docs/design/` 下，否则账目校验报「例外台账不可用」并阻止写入。
+
+典型来源是迁移工作区（如 `~/.ai-casebook-migration-work/phase5-redline-exceptions.json`）。台账条目的审批字段允许留空（pending 状态只产生 WARN）；补签批准由产品负责人执行。
+
 ## 8. 项目 AGENTS.md 接线（可选）
 
 需要项目级动作口令时，先 dry-run：
