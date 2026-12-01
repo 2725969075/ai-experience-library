@@ -45,7 +45,7 @@ if HERE not in sys.path:
 
 CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 MANAGE_SCRIPT = os.path.join(HERE, "manage_casebook.py")
-RECALL_CONFIG_PATH = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "recall.json")
+RECALL_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "recall.json")
 DEFAULT_TEST_ROOT = os.path.join(os.path.expanduser("~"), ".ai-casebook-test")
 SNIPPET = 120
 

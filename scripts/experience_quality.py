@@ -30,8 +30,8 @@ import usage_feedback as usage
 
 SCHEMA = "ai-experience-library-quality-v1"
 ASSESSMENT_SCHEMA = "ai-experience-library-quality-assessment-v1"
-DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "quality.json")
-DEFAULT_PRODUCTION_STORE = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "quality")
+DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "quality.json")
+DEFAULT_PRODUCTION_STORE = os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "quality")
 DEFAULT_TEST_ROOT = os.path.join(os.path.expanduser("~"), ".ai-casebook-test")
 CONFIDENCE_LABELS = {
     "verified_effective": "已验证有效",

@@ -44,10 +44,10 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-DEFAULT_STATE_DIR = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "recall")
-DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "recall.json")
+DEFAULT_STATE_DIR = os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "recall")
+DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "recall.json")
 DEFAULT_TEST_ROOT = os.path.join(os.path.expanduser("~"), ".ai-casebook-test")
-DEFAULT_SEDIMENT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib",
+DEFAULT_SEDIMENT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".ai-exp-lib",
                                             "sediment.json")
 
 MIN_PROMPT_CHARS = 6

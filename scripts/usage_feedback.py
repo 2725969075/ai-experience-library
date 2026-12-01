@@ -28,9 +28,9 @@ if HERE not in sys.path:
 import casebook_model as model
 import privacy_filter as privacy
 
-DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "usage.json")
+DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "usage.json")
 DEFAULT_TEST_ROOT = os.path.join(os.path.expanduser("~"), ".ai-casebook-test")
-DEFAULT_PRODUCTION_ROOT = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "usage")
+DEFAULT_PRODUCTION_ROOT = os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "usage")
 SCHEMA = "ai-experience-library-usage-v1"
 OUTCOMES = ("effective", "partially_effective", "ineffective", "not_applicable", "unknown")
 APPLICABILITY = ("applicable", "not_applicable", "unknown")

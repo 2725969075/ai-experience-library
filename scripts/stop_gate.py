@@ -38,7 +38,7 @@ CLAIM_WORDS = ("已修复", "验证通过", "测试全绿", "全绿", "修复完
 DISCUSSION_MARKERS = ("只是解释", "只是讨论", "只是审查", "没有改动文件", "未改动文件",
                       "不修改文件", "没有修改文件", "本轮没有改动", "纯问答")
 SECTIONS = ("新坑", "旧线", "资产")
-DEFAULT_CONFIG = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "cloud.json")
+DEFAULT_CONFIG = os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "cloud.json")
 SECTION_REMINDER = (
     "检测到完成宣称，但汇报缺少三节中的 {missing}。"
     "请先调用 ai-experience-library 完成收尾：补真实命令、退出码和解析结果；"

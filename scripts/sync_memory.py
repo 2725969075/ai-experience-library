@@ -126,14 +126,14 @@ def conflict_root():
     env = os.environ.get(CONFLICT_ENV)
     if env:
         return os.path.abspath(os.path.expanduser(env))
-    return os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "conflicts")
+    return os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "conflicts")
 
 
 def log_path():
     env = os.environ.get(LOG_ENV)
     if env:
         return os.path.abspath(os.path.expanduser(env))
-    return os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "sync.log")
+    return os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "sync.log")
 
 
 def iter_sync_files(root):

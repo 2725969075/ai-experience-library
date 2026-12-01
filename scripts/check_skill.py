@@ -325,7 +325,7 @@ def selftest():
     import tempfile
     create_no_window = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     passed = 0
-    total = 8
+    total = 9
     with tempfile.TemporaryDirectory(prefix="check-skill-selftest-") as temp:
         copy = os.path.join(temp, os.path.basename(ROOT))
         shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns("__pycache__", ".git"))
@@ -353,6 +353,18 @@ def selftest():
         else:
             raise AssertionError("Base64 编码密钥漏检: " + bad64.stdout[-300:])
         os.unlink(encoded)
+        zwsp = os.path.join(copy, "scripts", "zz_zwsp_probe.py")
+        with open(zwsp, "w", encoding="utf-8") as handle:
+            handle.write('CONFIG_DIR = os.path.join(os.path.expanduser("~"), "\u200b.ai-exp-lib")\n')
+        badzw = subprocess.run([sys.executable, os.path.abspath(__file__), copy],
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=create_no_window)
+        if badzw.returncode == 1 and "zz_zwsp_probe" in badzw.stdout and "异常控制字符" in badzw.stdout:
+            passed += 1
+            print("PASS 代码文件里的零宽字符被扫描命中")
+        else:
+            raise AssertionError("零宽字符漏检: " + badzw.stdout[-300:])
+        os.unlink(zwsp)
         packaged_git = os.path.join(copy, ".git")
         os.makedirs(packaged_git)
         badgit = subprocess.run([sys.executable, os.path.abspath(__file__), copy],
@@ -654,7 +666,7 @@ def main():
         labels, paths = scan_text_leaks(content)
         for label in sorted(labels):
             fail(f"疑似密钥 [{label}] {rel}")
-        control = re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", content)
+        control = re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\u200b\u200c\u200d\u2060]", content)
         if control:
             line = content.count("\n", 0, control.start()) + 1
             fail(f"文本含异常控制字符 U+{ord(control.group()):04X}: {rel}:{line}")

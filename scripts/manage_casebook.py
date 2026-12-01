@@ -41,7 +41,7 @@ CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK_SCRIPT = os.path.join(HERE, "check_casebook.py")
 SYNC_SCRIPT = os.path.join(HERE, "sync_memory.py")
-LOCK_DIR = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "locks")
+LOCK_DIR = os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "locks")
 CHECK_TIMEOUT = 60
 SYNC_TRIGGER_ENABLED = False
 
@@ -53,7 +53,7 @@ def trigger_sync(base):
         return
     config = os.environ.get("AI_EXP_LIB_SYNC_CONFIG")
     if not config:
-        config = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "cloud.json")
+        config = os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "cloud.json")
     config = os.path.abspath(os.path.expanduser(config))
     try:
         data = json.loads(Path(config).read_text(encoding="utf-8"))

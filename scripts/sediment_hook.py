@@ -41,8 +41,8 @@ if HERE not in sys.path:
 
 CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
-DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "sediment.json")
-DEFAULT_STATE_DIR = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "sediment")
+DEFAULT_CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "sediment.json")
+DEFAULT_STATE_DIR = os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "sediment")
 
 DEFAULT_COOLDOWN_MINUTES = 20
 DEFAULT_MAX_PER_SESSION = 3

@@ -29,7 +29,7 @@ if hasattr(sys.stderr, "reconfigure"):
 CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_STATE_DIR = os.path.join(os.path.expanduser("~"), "​.ai-exp-lib", "sessions")
+DEFAULT_STATE_DIR = os.path.join(os.path.expanduser("~"), ".ai-exp-lib", "sessions")
 STATE_TTL_HOURS = 24
 
 BASE_CARD = (
