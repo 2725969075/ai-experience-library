@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.1.2 — 2026-12-03（台账去强制化与旧库适配版）
+
+- **移除例外台账的默认强绑定**：`check_casebook.py` 不再默认加载 `docs/design/phase5-redline-exceptions.json`（v2.0.0 起发布包本就不含该文件；含 `legacy_redline: true` 案例的库此前会因台账缺失在写入管线的整库校验中报「例外台账不可用」并回滚写入）。台账改为显式 opt-in：仅当 `--exceptions <台账.json>` 显式传入（正式审批工具链）时才加载并强制校验；缺省行为下 legacy_redline 案例的长红线只产生 WARN，非 legacy_redline 案例的长红线仍为 ERROR（新案例质量规定不变）。`manage_casebook.py create` 的新案例校验同步移除台账参数。新用户与无台账库的读写管线不再依赖任何安装机器本地数据。`check_casebook --selftest` 新增防回归项：legacy_redline 长红线无台账只告警。
+- **配套文档**：AI_INSTALL_GUIDE 7.4 改写为「台账显式 opt-in」语义。
+
+## v2.1.1 — 2026-12-01（WorkBuddy 接线文档版）
+
+- **AI_INSTALL_GUIDE 7.3 新增 WorkBuddy 平台接线实测记录**：hooks 配置在 `~/.workbuddy/settings.json`（Claude Code 兼容格式，实时生效）；Stop 不保证携带 `last_assistant_message`，`sediment_hook.py` 对缺失字段 fail-open 跳过。2026-12-01 WorkBuddy 桌面版实测：P1 注入候选卡与 P2 收尾提醒均成功，hook 脚本无需平台适配。
+- **7.4 当时口径（已被 v2.1.2 取代）**：`docs/design/phase5-redline-exceptions.json` 定性为安装机器本地数据，含 legacy_redline 案例时为写入管线硬依赖——该硬依赖在 v2.1.2 改为显式 opt-in 后移除。
+- 仅文档变更，无脚本改动。
+
 ## v2.1.0 — 2026-11-27（更名版）
 
 - **Skill 更名 ai-dev-gate → ai-experience-library（AI Experience Library，中文名 AI 经验库）**：产品定位随 2.0 架构书转向经验记忆系统，「闸门（gate）」不再代表产品主体。同步更名的衍生命名：环境变量前缀 `AI_DEV_GATE_*` → `AI_EXP_LIB_*`；运行时状态目录 `~/.ai-dev-gate/` → `~/.ai-exp-lib/`（旧目录保留作备份）；AGENTS.md 注入块标记与 Hook 注入文案前缀同步更新；Gitee 仓库与 git remote 更名为 gitee.com/lucze/ai-experience-library。数据目录 `.ai-casebook/`（案例库）命名不变，与 Skill 名明确分层。历史案例正文、审计报告与历史 CHANGELOG 条目按事实照录不回改。

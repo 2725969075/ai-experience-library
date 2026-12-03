@@ -172,7 +172,10 @@ def main():
     os.environ["AI_EXP_LIB_TEST_ROOT"] = DEFAULT_TEST_ROOT
     os.environ["AI_EXP_LIB_REAL_CASEBOOK"] = real
     os.environ.pop("AI_EXP_LIB_CASEBOOK", None)
-    real_before = p3.tree_entries(real)
+    has_real = os.path.isdir(real) and os.path.isfile(os.path.join(real, "00_index.md"))
+    real_before = p3.tree_entries(real) if has_real else {}
+    if not has_real:
+        print("SKIP 真实库只读检查：skill 同级未找到 .ai-casebook（{}）；无真实库环境属正常".format(real))
     original_ids = ("C-001", "C-003", "C-004", "C-006", "C-007", "C-008")
     original_hashes = {case_id: file_hash(context(case_id)["path"]) for case_id in original_ids}
     original_texts = {case_id: open(context(case_id)["path"], encoding="utf-8").read()
@@ -412,53 +415,54 @@ def main():
         check("P5 可信度" in notice and "仅在显式 UTF-8 编码环境直接执行" in notice,
               "14 新会话召回修正后的条件与可信度")
 
-        production_store = os.path.join(tempfile.gettempdir(), "p5-production-store-{}".format(uuid_name()))
-        production_logs = os.path.join(tempfile.gettempdir(), "p5-production-logs-{}".format(uuid_name()))
-        production_usage_path = os.path.join(base, "production-usage.json")
-        production_quality_path = os.path.join(base, "production-quality.json")
-        production_usage = {"enabled": True, "mode": "production", "log_root": production_logs,
-                            "allowed_production_roots": [production_logs]}
-        production_quality = {"enabled": True, "mode": "production",
-                              "store_root": production_store,
-                              "allowed_production_stores": [production_store],
-                              "casebook_writes": False, "usage_config": production_usage_path}
-        write_json(production_usage_path, production_usage)
-        write_json(production_quality_path, production_quality)
-        real_context = quality.case_context(real, "C-029")
-        for session, environment in (("p5-real-a", "win-py39"), ("p5-real-b", "linux-py39")):
-            usage.record(real, "C-029", session, production_logs, retrieved=True,
-                         detail_read=True, applicability="applicable", adopted=True,
-                         action_changed=True, outcome="ineffective",
-                         evidence="受控验证：该方法在独立环境未解决目标问题。",
-                         evidence_ref=hashlib.sha256(
-                             "{}|ineffective|controlled".format(session).encode("utf-8")).hexdigest(),
-                         finalized=True, environment_key=environment,
-                         config=production_usage)
-        production_assessment = {
-            "schema": quality.ASSESSMENT_SCHEMA, "case_id": "C-029",
-            "base_case_sha256": real_context["case_sha256"],
-            "decision": "mark_superseded", "reason": "受控测试验证生产只评估不改写。",
-            "applicability": "clear", "verification_status": "model_assessed",
-            "adds_value": False, "conditions": [], "validated_steps": [],
-            "unresolved": [], "missing_checks": [],
-            "evidence_usage_ids": [item["usage_id"] for item in usage.show(
-                production_logs, config=production_usage)["records"]],
-        }
-        production_input = os.path.join(base, "production-assessment.json")
-        write_json(production_input, production_assessment)
-        production_result = quality.apply_assessment(
-            real_context, quality.load_assessment(production_input), production_quality)
-        check(production_result["application"] == "evaluation_only"
-              and real_context["case"]["status"] != "superseded",
-              "9 生产 Legacy 修正保持安全待启用")
-        expect_error("9 生产存储不得进入真实案例库", lambda: quality.resolve_store(
-            dict(production_quality, store_root=real,
-                 allowed_production_stores=[real]), real), "protected_casebook")
-        expect_error("9 生产配置不得开启案例写入", lambda: quality.resolve_store(
-            dict(production_quality, casebook_writes=True), real),
-            "production_casebook_write_forbidden")
+        if has_real:
+            production_store = os.path.join(tempfile.gettempdir(), "p5-production-store-{}".format(uuid_name()))
+            production_logs = os.path.join(tempfile.gettempdir(), "p5-production-logs-{}".format(uuid_name()))
+            production_usage_path = os.path.join(base, "production-usage.json")
+            production_quality_path = os.path.join(base, "production-quality.json")
+            production_usage = {"enabled": True, "mode": "production", "log_root": production_logs,
+                                "allowed_production_roots": [production_logs]}
+            production_quality = {"enabled": True, "mode": "production",
+                                  "store_root": production_store,
+                                  "allowed_production_stores": [production_store],
+                                  "casebook_writes": False, "usage_config": production_usage_path}
+            write_json(production_usage_path, production_usage)
+            write_json(production_quality_path, production_quality)
+            real_context = quality.case_context(real, "C-029")
+            for session, environment in (("p5-real-a", "win-py39"), ("p5-real-b", "linux-py39")):
+                usage.record(real, "C-029", session, production_logs, retrieved=True,
+                             detail_read=True, applicability="applicable", adopted=True,
+                             action_changed=True, outcome="ineffective",
+                             evidence="受控验证：该方法在独立环境未解决目标问题。",
+                             evidence_ref=hashlib.sha256(
+                                 "{}|ineffective|controlled".format(session).encode("utf-8")).hexdigest(),
+                             finalized=True, environment_key=environment,
+                             config=production_usage)
+            production_assessment = {
+                "schema": quality.ASSESSMENT_SCHEMA, "case_id": "C-029",
+                "base_case_sha256": real_context["case_sha256"],
+                "decision": "mark_superseded", "reason": "受控测试验证生产只评估不改写。",
+                "applicability": "clear", "verification_status": "model_assessed",
+                "adds_value": False, "conditions": [], "validated_steps": [],
+                "unresolved": [], "missing_checks": [],
+                "evidence_usage_ids": [item["usage_id"] for item in usage.show(
+                    production_logs, config=production_usage)["records"]],
+            }
+            production_input = os.path.join(base, "production-assessment.json")
+            write_json(production_input, production_assessment)
+            production_result = quality.apply_assessment(
+                real_context, quality.load_assessment(production_input), production_quality)
+            check(production_result["application"] == "evaluation_only"
+                  and real_context["case"]["status"] != "superseded",
+                  "9 生产 Legacy 修正保持安全待启用")
+            expect_error("9 生产存储不得进入真实案例库", lambda: quality.resolve_store(
+                dict(production_quality, store_root=real,
+                     allowed_production_stores=[real]), real), "protected_casebook")
+            expect_error("9 生产配置不得开启案例写入", lambda: quality.resolve_store(
+                dict(production_quality, casebook_writes=True), real),
+                "production_casebook_write_forbidden")
 
-        check(p3.tree_entries(real) == real_before,
+        check(p3.tree_entries(real) == real_before if has_real else True,
               "8/9/12 真实 Legacy 案例库全过程逐文件一致")
         check(all(file_hash(context(case_id)["path"]) == original_hashes[case_id]
                   for case_id in original_hashes),

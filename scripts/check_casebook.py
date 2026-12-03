@@ -11,13 +11,12 @@ Checks index/rows/links, case metadata/body, variants, related warnings,
 playbooks, protocol references and index rebuildability.  It does not verify
 that the experience content is true.
 
-legacy_redline exceptions are loaded from
-docs/design/phase5-redline-exceptions.json by default.  A long historical
-redline may only WARN when its ID, migration batch, origin, case-file hash and
-redline hash all match the ledger.  Missing or mismatched ledger entries are
-ERROR.  Pass --legacy-origin <real casebook> to verify A-class source files.
-The expected migration batch defaults to phase5-20261126-r1; pass
---expected-batch to check a historical batch explicitly.
+Legacy redline exception ledgers are opt-in: they are loaded only when
+--exceptions is passed explicitly (formal approval tooling).  By default a
+legacy_redline case with a long redline only WARNs; a case without the
+legacy_redline marker with a long redline is still ERROR.  Pass
+--legacy-origin <real casebook> together with --exceptions to verify A-class
+source files.
 """
 import glob
 import os
@@ -38,7 +37,6 @@ if hasattr(sys.stderr, "reconfigure"):
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
 EXTERNAL_IDS_FILE = os.path.join(REPO_ROOT, "assets", "external_case_ids.txt")
-EXCEPTIONS_FILE = os.path.join(REPO_ROOT, "docs", "design", "phase5-redline-exceptions.json")
 DEFAULT_PROTOCOLS = [
     os.path.join(REPO_ROOT, "references", "protocol-v3.4.md"),
     os.path.join(REPO_ROOT, "SKILL.md"),
@@ -73,7 +71,7 @@ def collect_cases(base):
 
 def check_cases(c_cases, d_cases, base, mode, errors, warnings,
                 exceptions=None, legacy_origin=None, ledger_error=None,
-                expected_batch=None):
+                expected_batch=None, enforce_exceptions=False):
     seen = {}
     all_cases = c_cases + d_cases
     for case in all_cases:
@@ -93,7 +91,7 @@ def check_cases(c_cases, d_cases, base, mode, errors, warnings,
             case_mode = "strict" if case.get("v2") else "legacy"
         case_errors, case_warnings = model.validate_case(
             case, mode=case_mode, casebook=base, exceptions=exceptions,
-            legacy_origin=legacy_origin, enforce_exceptions=True,
+            legacy_origin=legacy_origin, enforce_exceptions=enforce_exceptions,
             ledger_error=ledger_error, expected_batch=expected_batch)
         errors.extend("{}: {}".format(cid, item) for item in case_errors)
         warnings.extend(case_warnings)
@@ -274,16 +272,16 @@ def run_checks(base, mode="auto", protocol_args=None, index_rebuild_check=False,
     ledger_error = None
     pending = 0
     effective_batch = expected_batch
-    if index.get("is_v2") or mode == "strict":
-        ledger_path = exceptions_path or EXCEPTIONS_FILE
-        ledger_data, _ = model.load_redline_exceptions_data(ledger_path)
+    if exceptions_path and (index.get("is_v2") or mode == "strict"):
+        ledger_data, _ = model.load_redline_exceptions_data(exceptions_path)
         if ledger_data and effective_batch is None:
             effective_batch = ledger_data.get("migration_batch")
         exceptions, ledger_error, pending = model.load_redline_exceptions(
-            ledger_path, expected_batch=effective_batch)
+            exceptions_path, expected_batch=effective_batch)
     check_cases(c_cases, d_cases, base, mode, errors, warnings,
                 exceptions=exceptions, legacy_origin=legacy_origin,
-                ledger_error=ledger_error, expected_batch=effective_batch)
+                ledger_error=ledger_error, expected_batch=effective_batch,
+                enforce_exceptions=exceptions_path is not None)
     has_long_legacy = any(
         case.get("v2")
         and len((case.get("redline") or "").strip()) > 30
@@ -419,9 +417,21 @@ def selftest():
         errors, warnings, _ = run_checks(base, "auto", [protocol])
         check(any("对账行数字与实际不符" in item for item in errors),
               "对账行数字不符报红")
-        legacy_text = "# C-002 旧式形状\n\n**信号**：旧格式。\n\n**事故**（2026-01-01）：旧事故。\n\n**根因**：旧根因。\n\n**红线**：" + "长" * 31 + "\n\n*变体*：无\n"
-        model.write_text(os.path.join(base, "cases", "C-002_旧式形状.md"), legacy_text)
-        legacy_case = model.parse_case_file(os.path.join(base, "cases", "C-002_旧式形状.md"))
+        marker_text = make_case_text("C-002", "历史长红线", long_redline).replace(
+            "> playbook：null\n", "> playbook：null\n> legacy_redline：true\n")
+        marker_path = os.path.join(base, "cases", "C-002_历史长红线.md")
+        model.write_text(marker_path, marker_text)
+        marker_case = model.parse_case_file(marker_path)
+        model.write_text(os.path.join(base, "00_index.md"),
+                         model.render_index([model.index_row_from_case(case),
+                                             model.index_row_from_case(marker_case)],
+                                            "seed", "无"))
+        errors, warnings, _ = run_checks(base, "auto", [protocol])
+        check(not errors and any("legacy_redline" in item for item in warnings),
+              "legacy_redline 长红线无台账只告警")
+        legacy_text = "# C-004 旧式形状\n\n**信号**：旧格式。\n\n**事故**（2026-01-01）：旧事故。\n\n**根因**：旧根因。\n\n**红线**：" + "长" * 31 + "\n\n*变体*：无\n"
+        model.write_text(os.path.join(base, "cases", "C-004_旧式形状.md"), legacy_text)
+        legacy_case = model.parse_case_file(os.path.join(base, "cases", "C-004_旧式形状.md"))
         errors, warnings = model.validate_case(legacy_case, mode="legacy", casebook=base)
         check(not [item for item in errors if "事故" in item],
               "legacy 模式解析 **事故**（日期） 标签")

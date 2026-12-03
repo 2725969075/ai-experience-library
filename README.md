@@ -2,7 +2,7 @@
 
 让 AI 把踩过的坑变成可复用的经验库：记录故障现象、触发条件、根本原因、有效与无效解法，下次遇到相似问题先查库直接复用，不再重复试错——省 token、省时间。AI 自己犯错、自己沉淀、自己成长。同时覆盖编码与非编码故障排查，例如 Word/DOCX 打不开、文件损坏、脚本或流程反复失败。
 
-**当前版本：v2.1.0（2026-11-27）**。版本记录见 [CHANGELOG.md](CHANGELOG.md)；完整安装步骤见 [AI_INSTALL_GUIDE.md](AI_INSTALL_GUIDE.md)。
+**当前版本：v2.1.2（2026-12-03）**。版本记录见 [CHANGELOG.md](CHANGELOG.md)；完整安装步骤见 [AI_INSTALL_GUIDE.md](AI_INSTALL_GUIDE.md)。
 
 ## 它做什么
 
@@ -34,7 +34,7 @@ P1/P2 已具备完整记忆闭环，但边界必须保留：
 
 ## 安装：固定发布 Tag
 
-默认从发布平台的 **`v2.1.0` Tag** 获取完整仓库，不从 `master`/`main` 安装，也不只复制 `SKILL.md`。
+默认从发布平台的 **`v2.1.2` Tag** 获取完整仓库，不从 `master`/`main` 安装，也不只复制 `SKILL.md`。
 
 支持双平台安装源（内容同 Tag、同版本，任选其一）：
 
@@ -44,13 +44,13 @@ P1/P2 已具备完整记忆闭环，但边界必须保留：
 可以把下面这段发给 AI 编程助手：
 
 ```text
-请安装 ai-experience-library v2.1.0：只从 https://github.com/2725969075/ai-experience-library.git（或 Gitee 镜像 https://gitee.com/lucze/ai-experience-library.git）的 v2.1.0 Tag 获取完整仓库，安装到 ~/.qoder/skills/ai-experience-library。先读 AI_INSTALL_GUIDE.md；已有 Skill、settings.json 或配置不得覆盖，变更前先备份并征求我确认。完整接线 P1 recall_hook.py 和 P2 sediment_hook.py；案例写入只使用 ~/.ai-casebook-test/default，真实 ~/.ai-casebook 保持只读。完成后报告实际路径、Tag、Hook 注册和验证结果。
+请安装 ai-experience-library v2.1.2：只从 https://github.com/2725969075/ai-experience-library.git（或 Gitee 镜像 https://gitee.com/lucze/ai-experience-library.git）的 v2.1.2 Tag 获取完整仓库，安装到 ~/.qoder/skills/ai-experience-library。先读 AI_INSTALL_GUIDE.md；已有 Skill、settings.json 或配置不得覆盖，变更前先备份并征求我确认。完整接线 P1 recall_hook.py 和 P2 sediment_hook.py；案例写入只使用 ~/.ai-casebook-test/default，真实 ~/.ai-casebook 保持只读。完成后报告实际路径、Tag、Hook 注册和验证结果。
 ```
 
 手动安装（Git Bash）：
 
 ```bash
-RELEASE_TAG=v2.1.0
+RELEASE_TAG=v2.1.2
 # 双平台任选其一：GitHub（主）或 Gitee（镜像）
 REPO_URL=https://github.com/2725969075/ai-experience-library.git
 # REPO_URL=https://gitee.com/lucze/ai-experience-library.git
@@ -67,7 +67,7 @@ git clone --branch "$RELEASE_TAG" --depth 1 \
 git -C "$SKILL_ROOT" describe --tags --exact-match
 ```
 
-最后一条命令必须输出 `v2.1.0`。Windows 用户级目录也可写作 `%USERPROFILE%\.qoder\skills\ai-experience-library`。
+最后一条命令必须输出 `v2.1.2`。Windows 用户级目录也可写作 `%USERPROFILE%\.qoder\skills\ai-experience-library`。
 
 已有旧版时，不要在加载目录里留下同名副本，也不要直接覆盖。先移出加载目录备份，再按固定 Tag 全新安装；删除或替换旧版前必须得到使用者明确确认。
 
@@ -75,7 +75,7 @@ git -C "$SKILL_ROOT" describe --tags --exact-match
 
 只复制文件不算完成安装。AI 安装方必须按 [AI_INSTALL_GUIDE.md](AI_INSTALL_GUIDE.md) 完成以下项目：
 
-1. 从 `v2.1.0` 获取完整仓库并确认 Tag。
+1. 从 `v2.1.2` 获取完整仓库并确认 Tag。
 2. 保留 `SKILL.md`、`references/`、`assets/`、`scripts/` 和根文档。
 3. 初始化独立测试库 `~/.ai-casebook-test/default`，不初始化或改写真实 `~/.ai-casebook`。
 4. 在备份并合并后，向用户级 `~/.qoder/settings.json` 注册：

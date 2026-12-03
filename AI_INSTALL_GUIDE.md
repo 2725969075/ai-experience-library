@@ -1,6 +1,6 @@
-# ai-experience-library v2.1.0 · AI 完整安装指南
+# ai-experience-library v2.1.2 · AI 完整安装指南
 
-本指南供替用户安装 ai-experience-library 的 AI 助手执行。默认发布源是固定 Tag **`v2.1.0`**（GitHub 主仓与 Gitee 镜像同 Tag 同内容），不是 `master` 或 `main`。
+本指南供替用户安装 ai-experience-library 的 AI 助手执行。默认发布源是固定 Tag **`v2.1.2`**（GitHub 主仓与 Gitee 镜像同 Tag 同内容），不是 `master` 或 `main`。
 
 ## 1. 不可越过的授权边界
 
@@ -33,7 +33,7 @@ Python 路径可用 `python -c "import sys; print(sys.executable)"` 获取；若
 ## 3. 从固定 Tag 获取完整仓库
 
 ```bash
-RELEASE_TAG=v2.1.0
+RELEASE_TAG=v2.1.2
 # 双平台任选其一：GitHub（主）或 Gitee（镜像），同 Tag 同内容
 REPO_URL=https://github.com/2725969075/ai-experience-library.git
 # REPO_URL=https://gitee.com/lucze/ai-experience-library.git
@@ -49,7 +49,7 @@ git clone --branch "$RELEASE_TAG" --depth 1 "$REPO_URL" "$SKILL_ROOT"
 git -C "$SKILL_ROOT" describe --tags --exact-match
 ```
 
-最后一条命令必须输出 `v2.1.0`。不得改用 `master`/`main`，不得用 `git pull` 或文件覆盖升级已有安装。
+最后一条命令必须输出 `v2.1.2`。不得改用 `master`/`main`，不得用 `git pull` 或文件覆盖升级已有安装。
 
 已有旧版时：先确认用户是否保留；得到确认后把旧目录移到 Skill 加载目录之外备份，再执行上面的全新安装。不得在两个加载目录留下同名 Skill。
 
@@ -203,9 +203,7 @@ WorkBuddy 5.6+ 的 hooks 配置在 `~/.workbuddy/settings.json` 的 `hooks` 键�
 
 ### 7.4 legacy_redline 案例与例外台账位置
 
-`docs/design/phase5-redline-exceptions.json` 是**安装机器本地的数据**，不属于发布包（v2.0.0 起从仓库移除，避免绑定具体案例哈希）。案例库含 `legacy_redline: true` 案例时（Phase 5 迁移产物），`check_casebook.py` 与写入管线会要求该文件存在于 Skill 安装目录的 `docs/design/` 下，否则账目校验报「例外台账不可用」并阻止写入。
-
-典型来源是迁移工作区（如 `~/.ai-casebook-migration-work/phase5-redline-exceptions.json`）。台账条目的审批字段允许留空（pending 状态只产生 WARN）；补签批准由产品负责人执行。
+**例外台账是显式 opt-in，不再默认要求（v2.1.2 起）**。案例库含 `legacy_redline: true` 案例（历史迁移产物）时，长红线只在账目校验中产生 WARN，不阻止写入；新用户与普通库不需要准备任何台账文件。`check_casebook.py --exceptions <台账.json>` 仅保留给正式审批工具显式校验历史迁移批次使用，缺省路径绑定已移除。
 
 ## 8. 项目 AGENTS.md 接线（可选）
 
@@ -319,7 +317,7 @@ python "$SKILL_ROOT/scripts/cloud_casebook.py" choose local
 
 - 目标 Skill 目录已存在：停止，先备份并取得替换确认。
 - `settings.json` 不是合法 JSON：停止，不覆盖。
-- Tag 不是 `v2.1.0`：停止，不安装。
+- Tag 不是 `v2.1.2`：停止，不安装。
 - 必需脚本或参考文件缺失：停止，不挑文件安装。
 - P1/P2 Hook 已写入但新会话无注入：报告“已注册、未实证”，不宣称自动生效。
 - `sediment.py` 拒绝写入：检查是否为真实库、Legacy 库或测试根外路径；不得绕过守卫。
@@ -329,7 +327,7 @@ python "$SKILL_ROOT/scripts/cloud_casebook.py" choose local
 
 向用户报告以下具体值，不留占位符：
 
-- 版本与 Tag：`v2.1.0`；
+- 版本与 Tag：`v2.1.2`；
 - 实际 Skill 绝对路径；
 - `git describe --tags --exact-match` 输出；
 - P1/P2 Hook 是否注册及配置备份路径；

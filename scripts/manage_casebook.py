@@ -400,9 +400,7 @@ def create_case(base, source, origin, scope, project, confidence, family,
     source_with_title = "\n".join(lines).rstrip() + "\n"
     new_text = model.insert_metadata(source_with_title, values)
     new_case = model.parse_case_text(new_text)
-    errors, warnings = model.validate_case(
-        new_case, mode="strict", casebook=base, exceptions={},
-        enforce_exceptions=True, ledger_error="新建案例禁止 legacy_redline")
+    errors, warnings = model.validate_case(new_case, mode="strict", casebook=base)
     for warning in warnings:
         print(warning)
     if errors:
